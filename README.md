@@ -1,5 +1,19 @@
 # Tabletop World
 
-A WebXR table-top world builder for Meta Quest.
+A living miniature world for Meta Quest, played on your real table or bed.
+Open https://wjsmit.github.io/tabletop-world/ in the headset's browser.
 
-Models: CC0 assets by Kenney and Quaternius, taken from the npm package @netforge/asset-library-files.
+## Playing
+- **Choose a surface:** point at a highlighted table or bed and pull the trigger (or pinch).
+  If none is highlighted, touch three points: near-left corner, near-right corner, far edge.
+- **Build:** pick something on the panel, then point at the board. Drag to paint rivers and fences.
+- **Grab** a person, animal or monster with the grip button (or the Grab tool and a pinch).
+- **Right stick:** left/right turns the next piece (trees stay as they are), up/down adjusts board height.
+- **Monsters** tab: place them one at a time, or switch on Raids. Raids are off to begin with.
+
+## The village
+Woodcutters fell trees and carry logs to the woodshop. Builders take planks to house and tower sites.
+Farmers harvest wheat, guards and knights fight monsters, trees grow back and people sleep at night.
+
+## Credits
+CC0 models and sounds, see `assets/NOTICE.txt`. Built with three.js.
