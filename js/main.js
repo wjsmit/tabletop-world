@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
-import {Sim, TREES, VILLAGERS, MONSTERS} from './sim.js';
+import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js';
+import {LAST_WAVE} from './battle.js';
+import {boulder} from './models.js';
 import {View} from './view.js';
 import {TEX} from './models.js';
 import {Menu} from './menu.js';
@@ -9,6 +11,9 @@ import {fromCorners, fromPlane, gridFor} from './placement.js';
 
 const KEY='tabletop-v2', $=id=>document.getElementById(id);
 const scene=new THREE.Scene(), DAYSKY=new THREE.Color(0xbfe0f5), NIGHTSKY=new THREE.Color(0x1b2745);
+const skyColor=new THREE.Color(), SKY=[[0,0xf2a86b],[.1,0xbfe0f5],[.58,0xbfe0f5],[.68,0xff9a62],[.76,0x1b2745],[.97,0x1b2745],[1,0xf2a86b]].map(([t,c])=>[t,new THREE.Color(c)]);
+const mix=new THREE.Color();
+function skyAt(t){ const i=Math.max(1,SKY.findIndex(k=>k[0]>=t)), [a,ca]=SKY[i-1], [b,cb]=SKY[i]; return mix.copy(ca).lerp(cb,(t-a)/(b-a)); }
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.02,60);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
 renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.xr.enabled=true; renderer.xr.setFoveation(1); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false; document.body.append(renderer.domElement);
@@ -16,7 +21,44 @@ const hemi=new THREE.HemisphereLight(0xeaf4ff,0x6b5a48,1.8), sun=new THREE.Direc
 sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-.0004; sun.shadow.normalBias=.004;
 const floor=new THREE.Mesh(new THREE.CircleGeometry(5,48).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:0x6f756c})); scene.add(floor);
 const legs=new THREE.Group(); scene.add(legs);
-const view=new View(scene), menu=new Menu(), sound=new Sound();
+// headsets ignore the background colour in mixed reality, so being tiny needs a real sky around you
+const dome=new THREE.Mesh(new THREE.SphereGeometry(45,24,12),new THREE.MeshBasicMaterial({side:THREE.BackSide,depthWrite:false})); dome.renderOrder=-1; dome.visible=false; scene.add(dome);
+function sea(on){ dome.visible=on; floor.visible=on||!ar; floor.position.y=on?-.45:0; floor.scale.setScalar(on?8:1); floor.material.color.setHex(on?0x2f7fc0:0x6f756c); }
+const view=new View(scene), menu=new Menu(), sound=new Sound(); view.camera=camera;
+
+// ---- big messages that float in front of you ----
+const notice=(()=>{const c=document.createElement('canvas'); c.width=1024; c.height=256; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.7,.175),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:false})); m.renderOrder=20; m.visible=false; scene.add(m);
+  m.say=(text,sub='',seconds=4)=>{const g=c.getContext('2d'); g.clearRect(0,0,1024,256); g.fillStyle='#14202ee6'; g.beginPath(); g.roundRect(0,0,1024,256,40); g.fill(); g.textAlign='center';
+    g.fillStyle='#ffd54a'; g.font='bold 84px sans-serif'; g.fillText(text,512,118,980); g.fillStyle='#fff'; g.font='40px sans-serif'; g.fillText(sub,512,200,980); t.needsUpdate=true; m.left=seconds; m.visible=true;
+    const cam=renderer.xr.isPresenting?renderer.xr.getCamera():camera, head=cam.getWorldPosition(new THREE.Vector3()), f=new THREE.Vector3(0,0,-1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+    m.position.copy(head).addScaledVector(f,1); m.position.y=head.y-.02; m.lookAt(head);};
+  return m;})();
+const buzz=(c,strength,ms)=>c.userData.source?.gamepad?.hapticActuators?.[0]?.pulse?.(strength,ms)?.catch?.(()=>{});
+
+// ---- shrinking down to walk among the villagers ----
+let small=false; const CELL_BIG=1.4;
+function shrink(on){
+  small=on; menu.labels['!shrink']=on?'🔭 Grow again':'🔍 Shrink me';
+  if(!on){ sea(false); if(ar) scene.background=null; layout(); return; }
+  const fire=sim.findKeep?.()||(()=>{const i=sim.cells.findIndex(o=>o?.type==='campfire'); return i<0?{x:sim.cols>>1,y:sim.rows>>1}:{x:i%sim.cols,y:(i/sim.cols)|0};})();
+  let spot=[fire.x,fire.y],best=1e9;
+  for(let y=0;y<sim.rows;y++) for(let x=0;x<sim.cols;x++){ if(sim.at(x,y)||sim.isWater(x,y)) continue; const d=Math.abs(Math.hypot(x-fire.x,y-fire.y-2)); if(d<best){best=d; spot=[x,y];} }
+  const head=headPos(), cam=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
+  const f=new THREE.Vector3(0,0,-1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+  view.board.scale.setScalar(CELL_BIG); view.board.rotation.y=Math.atan2(-f.x,-f.z);
+  const offset=view.pos(...spot,sim).multiplyScalar(CELL_BIG).applyAxisAngle(THREE.Object3D.DEFAULT_UP,view.board.rotation.y);
+  view.board.position.set(head.x-offset.x,.002,head.z-offset.z);
+  menu.mesh.position.copy(head).addScaledVector(f,.6); menu.mesh.position.y=head.y-.5; menu.mesh.rotation.set(-.75,view.board.rotation.y,0,'YXZ');
+  legs.clear(); sea(true); shadowArea(new THREE.Vector3(head.x,0,head.z),10);
+  notice.say('You are tiny!','Left stick walks. With hands: pinch the ground using Grab',6);
+}
+// move the world so the player appears to travel
+function travel(dx,dz){ view.board.position.x-=dx; view.board.position.z-=dz; }
+function followMenu(){ const cam=renderer.xr.getCamera(), head=headPos(), f=new THREE.Vector3(0,0,-1).applyQuaternion(cam.quaternion).setY(0).normalize();
+  if(menu.mesh.position.distanceTo(head)>1.3){ menu.mesh.position.copy(head).addScaledVector(f,.6); menu.mesh.position.y=head.y-.5; menu.mesh.rotation.set(-.75,Math.atan2(-f.x,-f.z),0,'YXZ'); } }
+function shadowArea(center,r){ sun.target.position.copy(center); sun.position.copy(center).add(new THREE.Vector3(r*.9,r*1.6,r*.6)); sun.target.updateMatrixWorld();
+  Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.01,far:r*4}); sun.shadow.camera.updateProjectionMatrix(); }
 scene.add(menu.mesh);
 
 let sim, fresh=false, speed=1, paused=false, confirmNew=null;
@@ -34,14 +76,12 @@ function layout(){
   const near=new THREE.Vector3(Math.sin(surface.yaw),0,Math.cos(surface.yaw));
   menu.mesh.position.copy(surface.center).addScaledVector(near,sim.rows*k/2+.16); menu.mesh.position.y-=.06;
   menu.mesh.rotation.set(-.75,surface.yaw,0,'YXZ');
-  // keep the shadow map tight around the board
-  const r=Math.hypot(sim.cols,sim.rows)*k/2+.05; sun.target.position.copy(surface.center); sun.position.copy(surface.center).add(new THREE.Vector3(r*.9,r*1.6,r*.6)); sun.target.updateMatrixWorld();
-  Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.01,far:r*4}); sun.shadow.camera.updateProjectionMatrix();
+  shadowArea(surface.center,Math.hypot(sim.cols,sim.rows)*k/2+.05);
   legs.clear();
   if(!ar){ const w=sim.cols*k,d=sim.rows*k,h=surface.center.y; const m=new THREE.MeshLambertMaterial({map:TEX.plank,color:0xb08a68});
     for(const x of [-1,1]) for(const z of [-1,1]){const l=new THREE.Mesh(new THREE.BoxGeometry(.05,h,.05),m); l.position.set(x*(w/2-.04),h/2,z*(d/2-.04)).applyAxisAngle(THREE.Object3D.DEFAULT_UP,surface.yaw).add(new THREE.Vector3(surface.center.x,0,surface.center.z)); legs.add(l);} }
 }
-function rebuild(){ view.rebuildBase(sim); layout(); }
+function rebuild(){ small=false; delete menu.labels['!shrink']; view.rebuildBase(sim); layout(); sea(false); }
 
 // ---- finding your table or bed ----
 let ar=false, placing=false, corners=[], planeMeshes=new Map();
@@ -55,7 +95,7 @@ const banner=(()=>{const c=document.createElement('canvas'); c.width=1024;c.heig
   return m;})();
 const headPos=()=>renderer.xr.isPresenting?renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):camera.position.clone();
 let bannerDue=0;
-function startPlacing(){ placing=true; seen=0; corners=[]; view.board.visible=menu.mesh.visible=false; legs.visible=false; banner.say(0); banner.visible=true; bannerDue=20; }
+function startPlacing(){ if(small) shrink(false); placing=true; seen=0; corners=[]; view.board.visible=menu.mesh.visible=false; legs.visible=false; banner.say(0); banner.visible=true; bannerDue=20; }
 function finishPlacing(s){
   if(s) surface=s; placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=true; legs.visible=true; clearPlanes();
   for(const d of dots) scene.remove(d); dots.length=0;
@@ -109,7 +149,12 @@ let turn=0;
 function command(id){
   sound.play('place');
   if(id.startsWith('tab:')) return;
-  if(id==='!rain') sim.makeRain();
+  if(id==='!rain'&&sim.spend('rain')) sim.makeRain();
+  if(id==='!start'){ sim.startBattle(); menu.tool='hand'; }
+  if(id==='!end'&&sim.battle) sim.endBattle();
+  if(id==='!wave'){ if(sim.battle) sim.launchWave(); else notice.say('No battle yet','Press Start battle first',3); }
+  if(id==='!heal') sim.heal();
+  if(id==='!shrink') shrink(!small);
   if(id==='!raids'){sim.raids=!sim.raids; sim.raidIn=8; menu.labels['!raids']=`⚔ Raids: ${sim.raids?'ON':'off'}`;}
   if(id==='!move'&&renderer.xr.isPresenting&&ar) startPlacing();
   if(id==='!speed'){speed=speed===1?3:1; menu.labels['!speed']=`⏩ Speed: ${speed}x`;}
@@ -127,11 +172,11 @@ function command(id){
 const PAINT=new Set(['water','erase','fence']);
 function use(t,first){
   const tool=menu.tool;
-  if(tool==='hand') return;
+  if(tool==='hand'||tool==='boulder') return;
   if(tool.startsWith('+')){ if(first&&t.ground){const kind=tool.slice(1); const a=sim.spawn(kind,...t.ground); if(a&&!MONSTERS[kind]?.fly&&kind!=='bee'&&kind!=='fish') sim.drop(a,...t.ground);} return; }
   if(!t.cell) return;
   if(tool==='erase'){ if(t.actor) sim.remove(t.actor); else sim.erase(...t.cell); return; }
-  if(tool==='lightning'){ if(first) sim.lightning(...(t.actor?[Math.round(t.actor.x),Math.round(t.actor.y)]:t.cell)); return; }
+  if(tool==='lightning'){ if(first&&sim.spend('lightning')) sim.lightning(...(t.actor?[Math.round(t.actor.x),Math.round(t.actor.y)]:t.cell)); return; }
   if(tool==='turn'){ const o=sim.at(...t.cell); if(first&&o&&!TREES.includes(o.type)){o.rot=((o.rot||0)+1)%4; sim.dirty=true;} return; }
   if(sim.place(tool,...t.ground)){ const o=sim.at(...t.ground); if(o&&!TREES.includes(o.type)) o.rot=turn; }
 }
@@ -153,27 +198,53 @@ const controllers=[0,1].map(n=>{
       if(h){const plane=h.object.userData.plane, s=fromPlane(plane.polygon,h.object.matrix,headPos()); if(s.width>.25&&s.depth>.15) return finishPlacing(s);}
       return corner(tip());
     }
-    const t=pointed(); if(!t) return;
-    if(t.uv){const id=menu.press(t.uv); if(id) command(id); return;}
-    if(menu.tool==='hand'&&t.actor) return grab(c,t.actor);
+    const t=pointed();
+    if(t?.uv){const id=menu.press(t.uv); buzz(c,.4,30); if(id) command(id); return;}
+    if(menu.tool==='boulder') return pickUpBoulder(c);
+    if(!t) return;
+    if(menu.tool==='hand'){ if(t.actor) return grab(c,t.actor); if(small&&t.ground){ const p=view.board.localToWorld(view.pos(...t.ground,sim)), head=headPos(); travel(p.x-head.x,p.z-head.z); } return; }
     state.painting=true; state.last=String(t.ground); use(t,true);
   });
   c.addEventListener('selectend',()=>{state.painting=false; release(c);});
   c.addEventListener('squeezestart',()=>{
     aim(c); if(placing) return corner(tip());
-    const t=pointed(); if(!t||t.uv) return;
-    if(t.actor) grab(c,t.actor); else if(t.cell) sim.erase(...t.cell);
+    const t=pointed(); if(t?.uv) return;
+    if(t?.actor) grab(c,t.actor); else if(menu.tool==='boulder'||sim.battle) pickUpBoulder(c); else if(t?.cell) sim.erase(...t.cell);
   });
   c.addEventListener('squeezeend',()=>release(c));
   scene.add(c); return c;
 });
-function grab(c,a){ if(a.dead) return; a.held=true; c.userData.held=a; }
-function release(c){ const a=c.userData.held; if(!a) return; c.userData.held=null; sim.drop(a,a.x,a.y); sound.play('place'); }
+const G=14;
+function grab(c,a){ if(a.dead) return; const v=view.live.get(a.id); const at=v?v.root.getWorldPosition(new THREE.Vector3()):view.board.position;
+  c.userData.held={actor:a,dist:Math.max(.12,ray.ray.origin.distanceTo(at)),trail:[]}; a.held=true; delete a.h; buzz(c,.6,50); sound.play('place'); }
+function pickUpBoulder(c){ if(!sim.spend('boulder')) return; const m=boulder().clone(); scene.add(m); c.userData.held={rock:m,dist:.14,trail:[]}; buzz(c,.5,40); }
+// whatever is held follows the hand, and remembers where it has been
+function carry(c,now){
+  const h=c.userData.held; if(!h) return; const p=ray.ray.at(h.dist,new THREE.Vector3());
+  h.trail.push([now,p]); while(h.trail.length>2&&now-h.trail[0][0]>110) h.trail.shift();
+  if(h.rock){ h.rock.position.copy(p); h.rock.scale.setScalar(view.board.scale.x); return; }
+  const q=view.board.worldToLocal(p.clone()); h.actor.x=q.x+sim.cols/2-.5; h.actor.y=q.z+sim.rows/2-.5; h.actor.holdH=Math.max(0,q.y-.4);
+}
+function release(c){
+  const h=c.userData.held; if(!h) return; c.userData.held=null; if(h.rock) scene.remove(h.rock);
+  if(h.actor&&!sim.actors.includes(h.actor)) return;
+  const first=h.trail[0], last=h.trail[h.trail.length-1]; if(!last){ if(h.actor) sim.drop(h.actor,h.actor.x,h.actor.y); return; }
+  // hand speed in metres a second, turned into the board's directions
+  const v=last[1].clone().sub(first[1]).divideScalar(Math.max(.016,(last[0]-first[0])/1000)).applyQuaternion(view.board.quaternion.clone().invert());
+  const speed=v.length(); v.multiplyScalar(8).clampLength(0,17);
+  const q=view.board.worldToLocal(last[1].clone()), x=q.x+sim.cols/2-.5, y=q.z+sim.rows/2-.5, height=Math.max(.3,q.y);
+  if(h.actor){ if(speed>.45){ sim.fling(h.actor,height,v.x,v.z,v.y); buzz(c,1,70); } else { sim.drop(h.actor,x,y); sound.play('place'); } return; }
+  if(speed>.45) sim.throwBoulder(x,y,height,v.x,v.z,v.y);
+  else { const t=pointed(); if(t&&!t.uv&&t.fx!==undefined) lob(x,y,height,t.actor?t.actor.x:t.fx,t.actor?t.actor.y:t.fy); else sim.throwBoulder(x,y,height,0,0,0); }
+  buzz(c,1,60);
+}
+// throw so that it lands on the target
+function lob(x,y,h,tx,ty,T=.7){ sim.throwBoulder(x,y,h,(tx-x)/T,(ty-y)/T,(.5*G*T*T-h)/T); }
 
 // mouse or touch, for trying it on a screen
 const mouse=new THREE.Vector2(); let mouseHeld=false;
 const fromMouse=e=>{mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2); ray.setFromCamera(mouse,camera);};
-renderer.domElement.addEventListener('pointerdown',e=>{if(renderer.xr.isPresenting||!sim)return; sound.start(); fromMouse(e); const t=pointed(); if(!t)return; if(t.uv){const id=menu.press(t.uv); if(id) command(id); return;} mouseHeld=true; use(t,true);});
+renderer.domElement.addEventListener('pointerdown',e=>{if(renderer.xr.isPresenting||!sim)return; sound.start(); fromMouse(e); const t=pointed(); if(!t)return; if(t.uv){const id=menu.press(t.uv); if(id) command(id); return;} if(menu.tool==='boulder'){ if(t.fx!==undefined&&sim.spend('boulder')) lob(t.fx,sim.rows+1,4,t.actor?t.actor.x:t.fx,t.actor?t.actor.y:t.fy,.9); return; } mouseHeld=true; use(t,true);});
 renderer.domElement.addEventListener('pointermove',e=>{if(!mouseHeld||!PAINT.has(menu.tool))return; fromMouse(e); const t=pointed(); if(t&&!t.uv) use(t,false);});
 addEventListener('pointerup',()=>mouseHeld=false);
 
@@ -182,9 +253,9 @@ async function start(mode){
   sound.start();
   const session=await navigator.xr.requestSession(mode,{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking','plane-detection']});
   ar=mode==='immersive-ar'; scene.background=ar?null:DAYSKY; floor.visible=!ar; for(const m of handModels) m.visible=!ar;
-  session.addEventListener('end',()=>{save(); placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=legs.visible=true; clearPlanes(); ar=false; floor.visible=true; desktop(); $('ui').hidden=false;});
+  session.addEventListener('end',()=>{small=false; sea(false); notice.visible=false; for(const c of controllers){ const h=c.userData.held; if(h){ c.userData.held=null; if(h.rock) scene.remove(h.rock); else sim.drop(h.actor,h.actor.x,h.actor.y); } } save(); placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=legs.visible=true; clearPlanes(); ar=false; floor.visible=true; desktop(); $('ui').hidden=false;});
   await renderer.xr.setSession(session); $('ui').hidden=true;
-  if(ar){ startPlacing(); session.requested=performance.now(); } else { surface={center:new THREE.Vector3(0,.78,-.65),width:1.1,depth:.72,yaw:0}; if(fresh){newSim(); fresh=false;} rebuild(); }
+  if(ar){ startPlacing(); } else { surface={center:new THREE.Vector3(0,.78,-.65),width:1.1,depth:.72,yaw:0}; if(fresh){newSim(); fresh=false;} rebuild(); }
 }
 function desktop(){
   surface={center:new THREE.Vector3(0,.75,-.65),width:1.1,depth:.72,yaw:0}; scene.background=DAYSKY;
@@ -207,23 +278,37 @@ function frame(time,xrFrame){
     const g=s.gamepad;
     if(g&&s.handedness==='right'){
       const x=g.axes[2]||0,y=g.axes[3]||0;
-      if(Math.abs(x)>.7&&!flick){turn=(turn+(x>0?3:1))%4; flick=true;} else if(Math.abs(x)<.3) flick=false;
-      if(Math.abs(y)>.5&&Math.abs(y)>Math.abs(x)){surface.center.y=THREE.MathUtils.clamp(surface.center.y-y*.25*dt,.2,1.4); layout();}
+      if(Math.abs(x)>.7&&!flick){ flick=true;
+        if(small){ const head=headPos(), a=(x>0?1:-1)*Math.PI/6, p=view.board.position, o=p.clone().sub(head).applyAxisAngle(THREE.Object3D.DEFAULT_UP,a); p.set(head.x+o.x,p.y,head.z+o.z); view.board.rotation.y+=a; }
+        else turn=(turn+(x>0?3:1))%4; } else if(Math.abs(x)<.3) flick=false;
+      if(!small&&Math.abs(y)>.5&&Math.abs(y)>Math.abs(x)){surface.center.y=THREE.MathUtils.clamp(surface.center.y-y*.25*dt,.2,1.4); layout();}
     }
+    if(g&&small&&s.handedness==='left'){ const x=g.axes[2]||0,y=g.axes[3]||0;
+      if(Math.hypot(x,y)>.2){ const f=new THREE.Vector3(0,0,-1).applyQuaternion(renderer.xr.getCamera().quaternion).setY(0).normalize(); travel((-f.z*x-f.x*y)*2.5*dt,(f.x*x-f.z*y)*2.5*dt); } }
     const t=pointed();
-    if(c.userData.held&&t?.fx!==undefined){const a=c.userData.held; a.x=t.fx; a.y=t.fy;}
-    c.userData.line.scale.z=t?.uv?.6:1;
+    carry(c,time);
+    c.userData.line.scale.z=t?.uv?.6:small?5:1;
     if(t&&!t.uv&&t.ground){view.cursor.visible=true; view.pos(...t.ground,sim,tmp); view.cursor.position.set(tmp.x,.06,tmp.z);}
     if(c.userData.painting&&t&&!t.uv&&PAINT.has(menu.tool)&&String(t.ground)!==c.userData.last){c.userData.last=String(t.ground); use(t,false);}
   }
+  if(small) followMenu();
+  if(notice.visible&&(notice.left-=dt)<=0) notice.visible=false;
+  view.camera=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
   view.sync(sim,paused?0:dt*speed,time/1000);
   view.cursor.visible&&=controllers.some(c=>c.userData.source);
-  for(const e of sim.events){view.effect(e,sim); sound.play(e.type);} sim.events.length=0;
+  for(const e of sim.events){ view.effect(e,sim); sound.play(e.type);
+    if(e.type==='banner') notice.say(e.text,e.sub,e.long?12:4);
+    if(e.type==='nomana') notice.say('Not enough magic','It refills by itself',1.5);
+    if(['thud','collapse','lightning'].includes(e.type)) for(const c of controllers) buzz(c,.35,60); }
+  sim.events.length=0;
   // day and night
   const k=sim.night?1:0; hemi.intensity+=((k?.9:1.8)-hemi.intensity)*dt; sun.intensity+=((k?.45:2)-sun.intensity)*dt;
-  if(!ar) scene.background=(scene.background||DAYSKY).clone().lerp(k?NIGHTSKY:DAYSKY,Math.min(1,dt));
-  sound.battle(sim.raids&&sim.monsters().length>0);
-  if((statusIn-=dt)<=0){statusIn=.5; menu.setStatus(`👥 ${sim.villagers().length}   🪵 planks ${sim.stock.planks}   🌾 food ${sim.stock.food}   ${sim.night?'🌙 night':'☀ day'}${sim.monsters().length?'   ⚠ monsters!':''}`);}
+  if(!ar||small) scene.background=skyColor.copy(skyAt((sim.time%DAY)/DAY));
+  if(small){ dome.material.color.copy(skyColor); dome.position.copy(headPos()); }
+  sound.battle((sim.raids||sim.battle?.phase==='fight')&&sim.monsters().length>0);
+  if((statusIn-=dt)<=0){statusIn=.5; const b=sim.battle, k=b&&sim.findKeep();
+    menu.setStatus(b?`⚔ Night ${b.wave}/${LAST_WAVE}${b.phase==='prepare'?` in ${Math.ceil(b.timer)}s`:''}   ✨ ${Math.floor(b.mana)}   🏰 ${k?Math.ceil(100*k.o.hp/k.o.max):0}%   🏆 ${b.score}`
+      :`👥 ${sim.villagers().length}   🪵 planks ${sim.stock.planks}   🌾 food ${sim.stock.food}   ${sim.night?'🌙 night':'☀ day'}${sim.monsters().length?'   ⚠ monsters!':''}`);}
   if((saveIn-=dt)<=0){saveIn=5; save();}
   renderer.shadowMap.needsUpdate=(++frames%3===0||frames<10);
   renderer.render(scene,camera);
@@ -234,5 +319,5 @@ addEventListener('pagehide',save);
 view.load((n,all)=>$('status').textContent=n<all?`Loading ${n} of ${all}…`:'Ready').then(()=>{
   restore(); menu.labels['!raids']=`⚔ Raids: ${sim.raids?'ON':'off'}`; menu.draw(); desktop(); renderer.setAnimationLoop(frame);
   for(const [id,mode] of [['ar','immersive-ar'],['vr','immersive-vr']]){const b=$(id); b.onclick=()=>start(mode).catch(e=>$('status').textContent=e.message); navigator.xr?.isSessionSupported(mode).then(ok=>b.hidden=!ok);}
-  window.game={get sim(){return sim},view,menu,camera,scene,renderer,controllers,get placing(){return placing},get surface(){return surface},ready:true};
+  window.game={get sim(){return sim},shrink,command,notice,get small(){return small},view,menu,camera,scene,renderer,controllers,get placing(){return placing},get surface(){return surface},ready:true};
 });

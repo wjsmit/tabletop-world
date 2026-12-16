@@ -11,6 +11,14 @@ Open https://wjsmit.github.io/tabletop-world/ in the headset's browser.
 - **Right stick:** left/right turns the next piece (trees stay as they are), up/down adjusts board height.
 - **Monsters** tab: place them one at a time, or switch on Raids. Raids are off to begin with.
 
+## Battle
+On the **Battle** tab, press **Start battle**: ten nights of monsters attack your castle.
+- **Grab** a monster and flick it away: hard landings and water hurt, and off the table is the end of it.
+- **Boulder:** pinch, swing and let go to throw. A quick pinch lobs one at whatever you point at.
+- Boulders, lightning, rain and healing use magic, which refills. Walls, towers and guards help.
+
+**World → Shrink me** puts you inside the village. Left stick walks, right stick turns.
+
 ## The village
 Woodcutters fell trees and carry logs to the woodshop. Builders take planks to house and tower sites.
 Farmers harvest wheat, guards and knights fight monsters, trees grow back and people sleep at night.

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {M, TEX, scenery} from './models.js';
+import {M, TEX, scenery, mountain, cloud, boulder} from './models.js';
+import {Scenery} from './landscape.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js';
 
@@ -23,6 +24,7 @@ export class View {
     this.board.add(this.base,this.things,this.actors,this.fx);
     this.templates={}; this.cells=new Map(); this.live=new Map(); this.particles=[]; this.falling=[]; this.grass=true;
     this.pGeo=new THREE.BoxGeometry(1,1,1); this.pMats={};
+    this.land=new Scenery(this); this.board.add(this.land.group); this.balls=new Map(); this.bars=new Map(); this.barGeo=new THREE.PlaneGeometry(1,.13);
     this.shadowMat=new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.22,depthWrite:false});
     this.shadowGeo=new THREE.CircleGeometry(.3,12).rotateX(-Math.PI/2);
     this.waterTex=TEX.water;
@@ -45,7 +47,7 @@ export class View {
   pos(x,y,sim,out=new THREE.Vector3()){return out.set(x-sim.cols/2+.5,0,y-sim.rows/2+.5);}
 
   rebuildBase(sim){
-    this.base.clear(); this.cells.clear(); this.things.clear(); this.actors.clear(); this.live.clear(); this.fx.clear(); this.particles=[]; this.falling=[];
+    this.base.clear(); this.cells.clear(); this.things.clear(); this.actors.clear(); this.live.clear(); this.fx.clear(); this.particles=[]; this.falling=[]; this.balls.clear(); this.bars.clear(); this.land.build(sim);
     TEX.grass.repeat.set(sim.cols/4,sim.rows/4);
     const soil=M.soil, top=M.grass; this.slab=box(sim.cols,.3,sim.rows,[soil,soil,top,soil,soil,soil],0,-.3,0); this.base.add(this.slab);
     const W=sim.cols/2,H=sim.rows/2;
@@ -76,6 +78,9 @@ export class View {
     else if(e.type==='poof'||e.type==='collapse') this.burst(p.x,.4,p.z,0x999999,14,2,.14);
     else if(e.type==='built'||e.type==='harvest') this.burst(p.x,1.4,p.z,0xffe066,20,2.5,.09,1.1);
     else if(e.type==='hit') this.burst(p.x,.7,p.z,0xff4444,4);
+    else if(e.type==='thud'){this.burst(p.x,.15,p.z,0x9b7b55,18,3.5,.16,.7,7); this.burst(p.x,.1,p.z,0xcfc3a5,10,2,.2,.5,1);}
+    else if(e.type==='splash') this.burst(p.x,.1,p.z,0x9fd8ff,26,4,.13,.8,9);
+    else if(e.type==='death'){this.burst(p.x,.8,p.z,0xffe066,14,2.5,.11,.9,1);}
     else if(e.type==='arrow') this.shot(p.setY(.8),this.pos(e.tx,e.ty,sim).setY(3.6),0x3a2a1a,1,.35,.1);
     else if(e.type==='fire') this.shot(p.setY(3.8),this.pos(e.tx,e.ty,sim).setY(.4),0xff7a1a,22,.55,.22);
     else if(e.type==='fell'){{const o=scenery({type:e.tree},e.y*sim.cols+e.x); o.position.copy(p); this.fx.add(o); this.falling.push({o,t:0,dir:Math.random()*6.28});}}
@@ -99,6 +104,23 @@ export class View {
       if(sim.isWater(cx,cy)||(o&&['house','sawmill','farm','tower','tent','campfire','bridge'].includes(o.type))) continue;
       this.pos(x,y,sim,d.position); d.scale.setScalar(.6+hash(i+99)*.9); d.rotation.y=hash(i+3)*6.28; d.updateMatrix(); this.tufts.setMatrixAt(count++,d.matrix); }
     this.tufts.count=count; this.tufts.visible=this.grass; this.tufts.instanceMatrix.needsUpdate=true;
+  }
+  healthBar(key,x,h,z,frac,width,seen){
+    let bar=this.bars.get(key);
+    if(!bar){const g=new THREE.Group(), back=new THREE.Mesh(this.barGeo,new THREE.MeshBasicMaterial({color:0x220000,depthTest:false})), fill=new THREE.Mesh(this.barGeo,new THREE.MeshBasicMaterial({color:0x55e05a,depthTest:false}));
+      back.renderOrder=5; fill.renderOrder=6; g.add(back,fill); this.fx.add(g); bar={g,fill}; this.bars.set(key,bar);}
+    seen.add(key); bar.g.position.set(x,h,z); bar.g.scale.setScalar(width); const f=Math.max(0,Math.min(1,frac)); bar.fill.scale.x=f||.001; bar.fill.position.x=-(1-f)/2; bar.fill.material.color.setHSL(f*.33,.8,.5);
+    if(this.camera) bar.g.quaternion.copy(this.board.quaternion).invert().multiply(this.camera.quaternion);
+  }
+  syncBattle(sim,dt){
+    const seen=new Set();
+    for(const a of sim.actors){const spec=MONSTERS[a.kind]; if(!spec||a.dead) continue; const v=this.live.get(a.id); if(!v) continue; const p=v.root.position;
+      this.healthBar('a'+a.id,p.x,p.y+(a.kind==='dragon'?3:2.1),p.z,a.hp/(a.max||spec.hp),a.kind==='dragon'||a.kind==='troll'?1.3:.7,seen);}
+    const keep=sim.findKeep?.(); if(keep&&sim.battle){const p=this.pos(keep.x,keep.y,sim); this.healthBar('keep',p.x,3.3,p.z,keep.o.hp/keep.o.max,2,seen);}
+    for(const [k,bar] of this.bars) if(!seen.has(k)){this.fx.remove(bar.g); this.bars.delete(k);}
+    const balls=new Set();
+    for(const s of sim.shots||[]){balls.add(s.id); let m=this.balls.get(s.id); if(!m){m=boulder(); this.fx.add(m); this.balls.set(s.id,m);} this.pos(s.x,s.y,sim,m.position).y=s.h; m.rotation.x+=dt*6; m.rotation.z+=dt*4;}
+    for(const [id,m] of this.balls) if(!balls.has(id)){this.fx.remove(m); this.balls.delete(id);}
   }
   clip(clips,names){ for(const n of names){ const c=clips.find(c=>c.name.split('|').pop().replace(/^(Man|Frog|Skeleton|Dragon|Triceratops)_/,'')===n); if(c) return c; } return null; }
   actorView(a){
@@ -127,10 +149,10 @@ export class View {
     this.waterTex.offset.x=(time*.12)%1;
     for(let i=0;i<sim.cells.length;i++){
       const o=sim.cells[i]; let v=this.cells.get(i);
-      const key=o?`${o.type}:${o.have||0}:${o.rot||0}:${o.color||0}`:'';
+      const key=o?`${o.type}:${o.have||0}:${o.rot||0}:${o.color||0}:${o.level||0}`:'';
       if(v&&v.key!==key){this.things.remove(v.g); this.cells.delete(i); v=null;}
       if(!o) continue;
-      if(!v){const g=scenery(o,i); if(o.type==='house') g.scale.setScalar(1.18); this.pos(i%sim.cols,(i/sim.cols)|0,sim,g.position); if(!TREES.includes(o.type)) g.rotation.y=(o.rot||0)*Math.PI/2; this.things.add(g); v={g,key}; this.cells.set(i,v);}
+      if(!v){const g=scenery(o,i); if(o.type==='house') g.scale.setScalar(1.18); if(o.type==='keep') g.scale.setScalar(1.5); if(o.type==='tower') g.scale.setScalar(1.2); this.pos(i%sim.cols,(i/sim.cols)|0,sim,g.position); if(!TREES.includes(o.type)) g.rotation.y=(o.rot||0)*Math.PI/2; this.things.add(g); v={g,key}; this.cells.set(i,v);}
       if(TREES.includes(o.type)) v.g.scale.setScalar(.35+.65*o.grow);
       if(o.type==='farm'){const c=v.g.getObjectByName('crop'); c.scale.y=.1+.9*o.grow; c.material=o.grow>=1?M.straw:M.shoot;}
       if(o.type==='sawmill'){const s=v.g.getObjectByName('saw'); if(sim.villagers().some(a=>a.job?.name==='saw'&&a.state==='work'&&a.job.o===o)) s.rotation.y+=dt*14;}
@@ -147,7 +169,7 @@ export class View {
       v.root.visible=!(a.state==='sleep');
       this.pos(a.x,a.y,sim,v.root.position);
       let h=0; if(spec?.fly) h=(MONSTERS[a.kind]?3.2:1)+Math.sin(time*3+a.id)*.15; if(spec?.swim) h=.06+Math.max(0,Math.sin(time*1.5+a.id)-.8)*2;
-      if(a.held) h=2.2; if(!v.mixer&&(a.state==='walk')) h+=Math.abs(Math.sin(time*9+a.id))*.06;
+      if(a.held) h=a.holdH??2.2; if(a.state==='thrown'){h=a.h; v.model.rotation.x+=dt*9;} else v.model.rotation.x=0; if(!v.mixer&&(a.state==='walk')) h+=Math.abs(Math.sin(time*9+a.id))*.06;
       v.root.position.y=h; if(v.root.userData.shadow) v.root.userData.shadow.position.y=.015-h;
       let d=a.heading-v.root.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); v.root.rotation.y+=d*Math.min(1,dt*10);
       this.animate(v,a); v.mixer?.update(dt);
@@ -155,8 +177,10 @@ export class View {
         if(a.carry){v.carry=a.carry==='log'?scenery({type:'log'}):box(.8,.07,.18,M.plank); v.carry.scale.multiplyScalar(.75); v.carry.position.y=.95; v.root.add(v.carry);} }
     }
     for(const [id,v] of this.live) if(!seen.has(id)){this.actors.remove(v.root); this.live.delete(id);}
+    this.syncBattle(sim,dt);
+    this.land.update(sim,dt,time);
     if(sim.rain) for(let i=0;i<4;i++) this.burst((Math.random()-.5)*sim.cols,5,(Math.random()-.5)*sim.rows,0x7ec8ff,1,0,.07,.8,14);
-    for(let i=this.particles.length-1;i>=0;i--){const q=this.particles[i]; q.life-=dt; if(q.life<=0){this.fx.remove(q.p); this.particles.splice(i,1); continue;} q.v.y-=q.g*dt; q.p.position.addScaledVector(q.v,dt); if(q.g>0&&q.p.position.y<0){q.p.position.y=0; q.v.set(0,0,0);}}
+    for(let i=this.particles.length-1;i>=0;i--){const q=this.particles[i]; q.life-=dt; if(q.life<=0){this.fx.remove(q.p); this.particles.splice(i,1); continue;} q.v.y-=q.g*dt; q.p.position.addScaledVector(q.v,dt); if(q.g>0&&q.p.position.y<0&&Math.abs(q.p.position.x)<sim.cols/2&&Math.abs(q.p.position.z)<sim.rows/2){q.p.position.y=0; q.v.set(0,0,0);}}
     for(let i=this.falling.length-1;i>=0;i--){const f=this.falling[i]; f.t+=dt; const k=Math.min(1,f.t/1.1); f.o.rotation.set(Math.cos(f.dir)*k*k*1.5,0,Math.sin(f.dir)*k*k*1.5); if(f.t>1.5){this.fx.remove(f.o); this.falling.splice(i,1);}}
   }
 }

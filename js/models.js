@@ -142,9 +142,30 @@ const PROPS={
   barrel:()=>{const k=kit().cyl(M.plank,.17,.2,.24,0,0,0,11).cyl(M.plank,.2,.17,.24,0,.24,0,11).cyl(M.darkwood,.15,.15,.02,0,.475,0,11); for(const [y,r] of [[.07,.193],[.23,.206],[.39,.193]]) k.cyl(M.iron,r,r,.035,0,y,0,11); return k;},
   chest:()=>kit().box(M.plank,.48,.24,.32).add(M.darkwood,new THREE.CylinderGeometry(.16,.16,.48,10,1,false,0,Math.PI),0,.24,0,0,0,Math.PI/2).box(M.gold,.06,.42,.34,-.15,0,0).box(M.gold,.06,.42,.34,.15,0,0).box(M.gold,.08,.1,.04,0,.18,.17),
   fence:()=>{const k=kit(); for(const x of [-.46,0,.46]) k.box(M.darkwood,.09,.46,.09,x,0,0).cone(M.darkwood,.064,.09,x,.46,0,4,.78); for(const y of [.14,.32]) k.box(M.plank,1,.07,.045,0,y,0); return k;},
+  wall:()=>{const k=kit().box(M.stone,1.02,.52,.34); for(const x of [-.34,0,.34]) k.box(M.stone,.22,.15,.36,x,.52,0); return k;},
   obelisk:()=>kit().box(M.stone,.6,.14,.6).box(M.stone,.44,.12,.44,0,.14,0).cyl(M.rock,.11,.18,1.3,0,.26,0,4,0,.78,0).cone(M.gold,.11,.2,0,1.56,0,4,.78),
   column:()=>kit().box(M.stone,.46,.12,.46).cyl(M.plaster,.13,.15,1,0,.12,0,12).box(M.stone,.4,.11,.4,0,1.12,0).blob(M.leaf,.1,.07,.1,.14,.14,.14,2)
 };
+function keep(level){
+  const k=kit(), h=.55+level*.2;
+  k.box(M.stone,1.04,.14,1.04).box(M.stone,.6,h,.6,0,.14,0).box(M.darkwood,.22,.34,.05,0,.14,.31);
+  k.box(M.window,.1,.14,.03,-.18,h-.1,.31).box(M.window,.1,.14,.03,.18,h-.1,.31);
+  for(const x of [-.38,.38]) for(const z of [-.38,.38]){ const th=h+(z<0?.34:.12)+level*.05; k.cyl(M.stone,.15,.18,th,x,.14,z,9).cyl(M.stone,.19,.17,.08,x,.14+th,z,9);
+    if(level>1) k.cone(ROOFS[level>2?2:0],.21,.36,x,.22+th,z,9).cyl(M.darkwood,.008,.008,.18,x,.56+th,z,4).box(M.red,.13,.08,.01,x+.07,.65+th,z); }
+  k.box(M.stone,.66,.1,.66,0,.14+h,0); for(const x of [-.27,0,.27]) for(const z of [-.29,.29]) k.box(M.stone,.12,.11,.09,x,.24+h,z);
+  if(level>2) k.cyl(M.stone,.16,.18,.4,0,.24+h,0,9).cone(ROOFS[1],.25,.55,0,.64+h,0,9).blob(M.gold,.06,.06,.06,0,1.24+h,0,1,0);
+  return k.build();
+}
+// the dragon's mountain, which floats beyond the far edge of the table
+export function mountain(){
+  const k=kit();
+  k.blob(M.rock,2.6,1.3,1.7,0,0,0,2,.16).cone(M.rock,2.1,3.6,-.3,.4,0,9).cone(M.rock,1.3,2.4,1.5,.3,.3,8).cone(M.rock,.9,1.7,-1.9,.3,.4,7);
+  k.cone(M.white,.62,1.1,-.3,2.93,0,9).cone(M.white,.36,.68,1.5,2.04,.3,8).blob(M.iron,.5,.55,.3,.1,.85,1.45,1,.05);
+  k.blob(M.gold,.12,.09,.12,.35,.55,1.6,2,0).blob(M.gold,.09,.07,.09,.05,.5,1.7,3,0);
+  return k.build();
+}
+export function cloud(seed){ const k=kit(); k.blob(M.white,.7,.35,.45,0,0,0,seed,.08).blob(M.white,.45,.3,.35,.6,-.06,.05,seed+1,.08).blob(M.white,.4,.25,.3,-.6,-.08,0,seed+2,.08); const g=k.build(); g.children.forEach(m=>{m.castShadow=m.receiveShadow=false;}); return g; }
+export const boulder=()=>cached('boulder',()=>kit().blob(M.rock,.32,.3,.32,0,0,0,4,.2).build());
 const cache=new Map();
 const cached=(key,make)=>{let g=cache.get(key); if(!g) cache.set(key,g=make()); return g.clone();};
 export const TREE_KINDS=['oak','pine','autumn','palm','fat','tall'];
@@ -153,6 +174,7 @@ export function scenery(o,n=0){
   const t=o.type, v=((n*7+(n>>3))%3+3)%3;
   if(TREE_KINDS.includes(t)) return cached(`${t}:${v}`,()=>tree(t,v));
   if(t==='house') return cached(`house:${o.have}:${o.color||0}`,()=>house(o,o.color));
+  if(t==='keep') return cached(`keep:${o.level}`,()=>keep(o.level||1));
   if(t==='tower') return cached(`tower:${o.have}`,()=>tower(o));
   if(t==='sawmill') return cached(t,sawmill);
   if(t==='farm') return cached(t,farm);

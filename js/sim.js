@@ -1,12 +1,12 @@
 // Pure game simulation: no graphics, so it can be tested on its own. Units are grid cells.
 export const TREES = ['oak','pine','autumn','palm','fat','tall'];
-export const SOLID = new Set([...TREES,'rock','house','sawmill','tower','fence','tent','chest','barrel','obelisk','column','cactus','campfire']);
-const BUILDINGS = new Set(['house','sawmill','tower','tent','farm','bridge','fence','barrel','chest']);
+export const SOLID = new Set([...TREES,'rock','house','sawmill','tower','fence','tent','chest','barrel','obelisk','column','cactus','campfire','keep','wall']);
+const BUILDINGS = new Set(['house','sawmill','tower','tent','farm','bridge','fence','barrel','chest','keep','wall']);
 export const VILLAGERS = {woodcutter:{speed:1.3}, builder:{speed:1.3}, farmer:{speed:1.1}, guard:{speed:1.5,hp:14,dmg:3}, knight:{speed:1.5,hp:18,dmg:4}, king:{speed:.7}};
 export const ANIMALS = {deer:{speed:1.1,prey:true}, stag:{speed:1.1,prey:true}, fox:{speed:1.4}, wolf:{speed:1.6,hunter:true}, dog:{speed:1.6}, husky:{speed:1.6}, cat:{speed:1}, frog:{speed:.7}, bee:{speed:1,fly:true}, fish:{speed:.8,swim:true}, crab:{speed:.6}};
 export const MONSTERS = {troll:{speed:.6,hp:40,dmg:6}, yeti:{speed:.7,hp:34,dmg:5}, goblin:{speed:1.4,hp:8,dmg:2}, skeleton:{speed:.9,hp:10,dmg:2}, zombie:{speed:.5,hp:14,dmg:2}, dragon:{speed:2.2,hp:60,fly:true}, wyvern:{speed:2.6,hp:35,fly:true}};
 export const DAY = 240;
-const HP = {house:30, sawmill:40, tower:45, tent:12, farm:8, bridge:20, fence:10};
+const HP = {keep:220, wall:45, house:30, sawmill:40, tower:45, tent:12, farm:8, bridge:20, fence:10};
 const HOUSE_PLANKS = 4, TOWER_PLANKS = 6, MAX_ACTORS = 40;
 
 export class Sim {
@@ -34,6 +34,7 @@ export class Sim {
     if(type==='bridge') { if(!this.water[i]||this.cells[i]) return false; }
     else if(this.water[i]||this.cells[i]) return false;
     const o={type,hp:HP[type]||6};
+    if(type==='keep') { o.level=1; o.max=o.hp; }
     if(TREES.includes(type)) o.grow=1;
     if(type==='house') { o.need=HOUSE_PLANKS; o.have=0; o.color=Math.floor(this.rand()*4); }
     if(type==='tower') { o.need=TOWER_PLANKS; o.have=0; }
@@ -62,7 +63,7 @@ export class Sim {
     const o=this.at(x,y); if(o&&(TREES.includes(o.type)||BUILDINGS.has(o.type))) this.ignite(o);
   }
   makeRain() { this.rain=20; this.emit('rain'); }
-  ignite(o) { if(!o.burn&&o.type!=='bridge') { o.burn=12; this.dirty=true; } }
+  ignite(o) { if(o.type==='keep') { o.hp-=18; if(o.hp<=0) { const i=this.cells.indexOf(o); this.cells[i]=null; this.emit('collapse',{x:i%this.cols,y:(i/this.cols)|0}); } return; } if(!o.burn&&o.type!=='bridge') { o.burn=12; this.dirty=true; } }
   hurt(a,n) {
     a.hp-=n; this.emit('hit',{x:a.x,y:a.y});
     if(a.hp<=0&&!a.dead) { a.dead=true; a.state='dead'; a.t=1.5; a.path=[]; a.carry=null; this.emit('death',{x:a.x,y:a.y,kind:a.kind}); }
@@ -77,6 +78,8 @@ export class Sim {
   blocked(x,y,a) {
     if(!this.inside(x,y)) return true;
     const i=y*this.cols+x, o=this.cells[i];
+    // attackers wade rivers and push through woods; only buildings and walls stop them
+    if(a&&MONSTERS[a.kind]&&this.battle) return !!o&&o.type!=='bridge'&&BUILDINGS.has(o.type);
     if(a&&ANIMALS[a.kind]?.swim) return !this.water[i];
     if(this.water[i]) return !(o&&o.type==='bridge');
     return !!o&&SOLID.has(o.type);
@@ -213,12 +216,13 @@ export class Sim {
   }
   monster(a,dt) {
     const spec=MONSTERS[a.kind]; a.life+=dt;
-    const leaving=a.life>(spec.fly?45:90);
+    const war=this.battle?.phase==='fight', leaving=!war&&a.life>(spec.fly?45:90);
     if(spec.fly) {
       if(leaving) { a.state='walk'; if(!a.path.length) a.path=[[a.x<this.cols/2?-8:this.cols+8,a.y]]; if(this.flyStep(a,dt,spec.speed)) this.remove(a); return; }
       if(!a.path.length) {
         const targets=[]; this.each((o,x,y)=>{ if((o.type==='house'||o.type==='sawmill'||o.type==='tent'||o.type==='tower'||o.type==='farm'||TREES.includes(o.type))&&!o.burn) targets.push([x,y]); });
-        a.aim=targets.length&&this.rand()<.7?targets[Math.floor(this.rand()*targets.length)]:null;
+        const keep=war&&this.findKeep(); if(keep) for(let i=0;i<targets.length/3+1;i++) targets.push([keep.x,keep.y]);
+        a.aim=targets.length&&this.rand()<(war?.9:.7)?targets[Math.floor(this.rand()*targets.length)]:null;
         a.path=[a.aim||[this.rand()*this.cols,this.rand()*this.rows]];
       }
       a.state='walk';
@@ -229,11 +233,11 @@ export class Sim {
     const foe=this.nearest(a,this.villagers().filter(v=>v.state!=='sleep'),1.3);
     a.t-=dt;
     if(foe) { a.path=[]; a.state='fight'; this.face(a,foe.x,foe.y); if(a.t<=0) { a.t=1.5; if(foe.kind==='guard'||foe.kind==='knight') this.hurt(foe,spec.dmg); else this.hurt(foe,1); } return; }
-    if(a.path.length) { a.state='walk'; this.step(a,dt,spec.speed); return; }
+    if(a.path.length) { a.state='walk'; this.step(a,dt,spec.speed*(war&&this.isWater(Math.round(a.x),Math.round(a.y))?.5:1)); return; }
     const x=Math.round(a.x), y=Math.round(a.y);
     const next=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>[x+dx,y+dy]).find(([nx,ny])=>BUILDINGS.has(this.at(nx,ny)?.type)&&this.at(nx,ny).type!=='bridge'&&!(this.at(nx,ny).need&&this.at(nx,ny).have===0));
-    if(next) { a.state='fight'; this.face(a,...next); if(a.t<=0) { a.t=1.5; this.damage(...next,spec.dmg); } return; }
-    if(!this.seek(a,o=>BUILDINGS.has(o.type)&&o.type!=='bridge'&&!(o.need&&o.have===0))) this.wander(a);
+    if(next) { a.state='fight'; this.face(a,...next); if(a.t<=0) { a.t=1.5; this.damage(...next,spec.dmg*(war&&this.at(...next).type==='keep'?2.5:1)); } return; }
+    if(!(war&&this.seek(a,o=>o.type==='keep'))&&!this.seek(a,o=>BUILDINGS.has(o.type)&&o.type!=='bridge'&&!(o.need&&o.have===0))) this.wander(a);
     a.state=a.path.length?'walk':'idle';
   }
   edge(a) {
@@ -270,12 +274,14 @@ export class Sim {
     });
     for(const a of [...this.actors]) {
       if(a.held) continue;
+      if(a.state==='thrown') { this.flyThrown(a,dt); continue; }
       if(a.dead) { a.t-=dt; if(a.t<=0) this.remove(a); continue; }
       if(VILLAGERS[a.kind]) this.villager(a,dt); else if(ANIMALS[a.kind]) this.animal(a,dt); else this.monster(a,dt);
     }
+    this.updateBattle?.(dt);
   }
   drop(a,x,y) {
-    a.held=false; a.path=[]; a.job=null; a.state='idle'; a.t=.5;
+    delete a.h; a.held=false; a.path=[]; a.job=null; a.state='idle'; a.t=.5;
     a.x=Math.max(0,Math.min(this.cols-1,Math.round(x))); a.y=Math.max(0,Math.min(this.rows-1,Math.round(y)));
     const spec=VILLAGERS[a.kind]||ANIMALS[a.kind]||MONSTERS[a.kind];
     if(!spec.fly&&this.blocked(a.x,a.y,a)) {
@@ -303,12 +309,13 @@ export class Sim {
     this.spawn('fish',rx+Math.round(Math.sin(2*.55)*1.3),2); this.spawn('bee',cx,1);
     this.events.length=0;
   }
-  save() { return JSON.stringify({v:2,cols:this.cols,rows:this.rows,water:this.water,cells:this.cells,stock:this.stock,time:this.time,raids:this.raids,autoBuild:this.autoBuild,actors:this.actors.filter(a=>!a.dead).map(a=>[a.kind,+a.x.toFixed(2),+a.y.toFixed(2),a.hp])}); }
+  save() { return JSON.stringify({v:2,cols:this.cols,rows:this.rows,water:this.water,cells:this.cells,stock:this.stock,time:this.time,raids:this.raids,autoBuild:this.autoBuild,battle:this.battle||null,actors:this.actors.filter(a=>!a.dead&&!(this.battle&&MONSTERS[a.kind])).map(a=>[a.kind,+a.x.toFixed(2),+a.y.toFixed(2),a.hp])}); }
   static load(json) {
     const d=JSON.parse(json); if(d.v!==2) return null;
     const s=new Sim(d.cols,d.rows);
     Object.assign(s,{water:d.water,cells:d.cells,stock:d.stock,time:d.time,raids:d.raids,autoBuild:d.autoBuild});
     for(const [k,x,y,hp] of d.actors) { const a={id:s.nextId++,kind:k,x,y,hp,state:'idle',t:s.rand(),path:[],carry:null,life:0,heading:0}; s.actors.push(a); }
+    if(d.battle) { s.battle=d.battle; if(s.battle.phase==='fight') { s.battle.phase='prepare'; s.battle.timer=20; s.battle.queue=[]; } }
     return s;
   }
 }

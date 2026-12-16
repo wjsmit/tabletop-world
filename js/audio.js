@@ -1,5 +1,5 @@
 const NAMES=['hit','impact','kill','big_kill','boss','coin','confirm','level_up','ui','shoot','land','gem','downed'];
-const EVENTS={chop:['impact',.35],build:['hit',.25],saw:['hit',.2],fell:['land',.7],planks:['coin',.2],built:['level_up',.6],harvest:['gem',.3],place:['confirm',.4],spawn:['confirm',.4],poof:['land',.4],collapse:['big_kill',.6],arrow:['shoot',.3],fire:['boss',.6],raid:['boss',.8],death:['downed',.5],lightning:['big_kill',.9]};
+const EVENTS={chop:['impact',.35],build:['hit',.25],saw:['hit',.2],fell:['land',.7],planks:['coin',.2],built:['level_up',.6],harvest:['gem',.3],place:['confirm',.4],spawn:['confirm',.4],poof:['land',.4],collapse:['big_kill',.6],arrow:['shoot',.3],fire:['boss',.6],raid:['boss',.8],death:['downed',.5],lightning:['big_kill',.9],thud:['big_kill',.55],splash:['land',.6],nomana:['ui',.5],defeat:['downed',1]};
 export class Sound {
   constructor(){this.on=true; this.buf={}; this.last={};}
   start(){ // must follow a tap, or the browser stays silent
