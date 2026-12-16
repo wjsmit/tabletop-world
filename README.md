@@ -16,4 +16,5 @@ Woodcutters fell trees and carry logs to the woodshop. Builders take planks to h
 Farmers harvest wheat, guards and knights fight monsters, trees grow back and people sleep at night.
 
 ## Credits
-CC0 models and sounds, see `assets/NOTICE.txt`. Built with three.js.
+Scenery and textures are generated in code (`js/models.js`, `js/textures.js`).
+Animated people and creatures, and sounds, are CC0: see `assets/NOTICE.txt`. Built with three.js.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
 import {Sim, TREES, VILLAGERS, MONSTERS} from './sim.js';
 import {View} from './view.js';
+import {TEX} from './models.js';
 import {Menu} from './menu.js';
 import {Sound} from './audio.js';
 import {fromCorners, fromPlane, gridFor} from './placement.js';
@@ -10,8 +11,9 @@ const KEY='tabletop-v2', $=id=>document.getElementById(id);
 const scene=new THREE.Scene(), DAYSKY=new THREE.Color(0xbfe0f5), NIGHTSKY=new THREE.Color(0x1b2745);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.02,60);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.xr.enabled=true; renderer.xr.setFoveation(1); document.body.append(renderer.domElement);
-const hemi=new THREE.HemisphereLight(0xffffff,0x6b5a48,2), sun=new THREE.DirectionalLight(0xfff0d8,1.7); sun.position.set(2,4,1.5); scene.add(hemi,sun);
+renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.xr.enabled=true; renderer.xr.setFoveation(1); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false; document.body.append(renderer.domElement);
+const hemi=new THREE.HemisphereLight(0xeaf4ff,0x6b5a48,1.8), sun=new THREE.DirectionalLight(0xffe9c4,2); scene.add(hemi,sun,sun.target);
+sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-.0004; sun.shadow.normalBias=.004;
 const floor=new THREE.Mesh(new THREE.CircleGeometry(5,48).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:0x6f756c})); scene.add(floor);
 const legs=new THREE.Group(); scene.add(legs);
 const view=new View(scene), menu=new Menu(), sound=new Sound();
@@ -32,8 +34,11 @@ function layout(){
   const near=new THREE.Vector3(Math.sin(surface.yaw),0,Math.cos(surface.yaw));
   menu.mesh.position.copy(surface.center).addScaledVector(near,sim.rows*k/2+.16); menu.mesh.position.y-=.06;
   menu.mesh.rotation.set(-.75,surface.yaw,0,'YXZ');
+  // keep the shadow map tight around the board
+  const r=Math.hypot(sim.cols,sim.rows)*k/2+.05; sun.target.position.copy(surface.center); sun.position.copy(surface.center).add(new THREE.Vector3(r*.9,r*1.6,r*.6)); sun.target.updateMatrixWorld();
+  Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.01,far:r*4}); sun.shadow.camera.updateProjectionMatrix();
   legs.clear();
-  if(!ar){ const w=sim.cols*k,d=sim.rows*k,h=surface.center.y; const m=new THREE.MeshLambertMaterial({color:0x6e4520});
+  if(!ar){ const w=sim.cols*k,d=sim.rows*k,h=surface.center.y; const m=new THREE.MeshLambertMaterial({map:TEX.plank,color:0xb08a68});
     for(const x of [-1,1]) for(const z of [-1,1]){const l=new THREE.Mesh(new THREE.BoxGeometry(.05,h,.05),m); l.position.set(x*(w/2-.04),h/2,z*(d/2-.04)).applyAxisAngle(THREE.Object3D.DEFAULT_UP,surface.yaw).add(new THREE.Vector3(surface.center.x,0,surface.center.z)); legs.add(l);} }
 }
 function rebuild(){ view.rebuildBase(sim); layout(); }
@@ -111,7 +116,8 @@ function command(id){
   if(id==='!pause'){paused=!paused; menu.labels['!pause']=paused?'▶ Resume':'⏸ Pause';}
   if(id==='!auto'){sim.autoBuild=!sim.autoBuild; menu.labels['!auto']=`🏗 Auto-build: ${sim.autoBuild?'ON':'off'}`;}
   if(id==='!sound'){sound.on=!sound.on; menu.labels['!sound']=`🔊 Sound: ${sound.on?'ON':'off'}`;}
-  if(id==='!grass'){view.grass=!view.grass; view.slab.visible=view.grass;}
+  if(id==='!grass'){view.grass=!view.grass; view.slab.visible=view.tufts.visible=view.grass;}
+  if(id==='!shadows'){sun.castShadow=!sun.castShadow; menu.labels['!shadows']=`🌓 Shadows: ${sun.castShadow?'ON':'off'}`;}
   if(id==='!new'||id==='!empty'){ // ask twice before wiping a world
     if(confirmNew!==id){confirmNew=id; menu.labels[id]='Tap again to wipe'; setTimeout(()=>{if(confirmNew===id){confirmNew=null; delete menu.labels[id]; menu.draw();}},4000);}
     else{confirmNew=null; delete menu.labels[id]; newSim(id==='!new'); rebuild(); save();}
@@ -185,7 +191,7 @@ function desktop(){
   camera.position.set(0,1.55,.42); camera.lookAt(0,.72,-.47); if(sim) rebuild();
 }
 
-let last=0, saveIn=5, statusIn=0, flick=false, scanned=false, seen=0;
+let last=0, frames=0, saveIn=5, statusIn=0, flick=false, scanned=false, seen=0;
 function frame(time,xrFrame){
   const dt=Math.min((time-last)/1000,.05)||0; last=time;
   if(placing&&xrFrame){
@@ -214,11 +220,12 @@ function frame(time,xrFrame){
   view.cursor.visible&&=controllers.some(c=>c.userData.source);
   for(const e of sim.events){view.effect(e,sim); sound.play(e.type);} sim.events.length=0;
   // day and night
-  const k=sim.night?1:0; hemi.intensity+=((k?.9:2)-hemi.intensity)*dt; sun.intensity+=((k?.35:1.7)-sun.intensity)*dt;
+  const k=sim.night?1:0; hemi.intensity+=((k?.9:1.8)-hemi.intensity)*dt; sun.intensity+=((k?.45:2)-sun.intensity)*dt;
   if(!ar) scene.background=(scene.background||DAYSKY).clone().lerp(k?NIGHTSKY:DAYSKY,Math.min(1,dt));
   sound.battle(sim.raids&&sim.monsters().length>0);
   if((statusIn-=dt)<=0){statusIn=.5; menu.setStatus(`👥 ${sim.villagers().length}   🪵 planks ${sim.stock.planks}   🌾 food ${sim.stock.food}   ${sim.night?'🌙 night':'☀ day'}${sim.monsters().length?'   ⚠ monsters!':''}`);}
   if((saveIn-=dt)<=0){saveIn=5; save();}
+  renderer.shadowMap.needsUpdate=(++frames%3===0||frames<10);
   renderer.render(scene,camera);
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);});

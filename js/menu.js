@@ -6,7 +6,7 @@ const TABS={
   People:[['+woodcutter','🪓 Woodcutter'],['+builder','🔨 Builder'],['+farmer','👩‍🌾 Farmer'],['+guard','🛡 Guard'],['+knight','⚔ Knight'],['+king','👑 King']],
   Animals:[['+deer','🦌 Deer'],['+stag','🦌 Stag'],['+fox','🦊 Fox'],['+wolf','🐺 Wolf'],['+dog','🐕 Dog'],['+husky','🐕 Husky'],['+cat','🐈 Cat'],['+frog','🐸 Frog'],['+bee','🐝 Bee'],['+fish','🐟 Fish (water)'],['+crab','🦀 Crab']],
   Monsters:[['+troll','👹 Troll'],['+yeti','❄ Yeti'],['+goblin','👺 Goblin'],['+skeleton','💀 Skeleton'],['+zombie','🧟 Zombie'],['+dragon','🐉 Dragon'],['+wyvern','🐲 Wyvern'],['!raids','⚔ Raids']],
-  World:[['!move','📐 Move to table'],['!speed','⏩ Speed'],['!pause','⏸ Pause'],['!auto','🏗 Auto-build'],['!sound','🔊 Sound'],['!grass','🟩 Grass'],['!new','🌍 New village'],['!empty','⬜ Empty land']]
+  World:[['!move','📐 Move to table'],['!speed','⏩ Speed'],['!pause','⏸ Pause'],['!auto','🏗 Auto-build'],['!sound','🔊 Sound'],['!grass','🟩 Grass'],['!shadows','🌓 Shadows'],['!new','🌍 New village'],['!empty','⬜ Empty land']]
 };
 const POWERS=[['hand','✋ Grab'],['turn','🔄 Turn'],['erase','❌ Delete'],['lightning','⚡ Lightning'],['!rain','🌧 Rain']];
 export class Menu {
