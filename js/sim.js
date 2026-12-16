@@ -6,7 +6,10 @@ export const VILLAGERS = {woodcutter:{speed:1.3}, builder:{speed:1.3}, farmer:{s
 export const ANIMALS = {deer:{speed:1.1,prey:true}, stag:{speed:1.1,prey:true}, fox:{speed:1.4}, wolf:{speed:1.6,hunter:true}, dog:{speed:1.6}, husky:{speed:1.6}, cat:{speed:1}, frog:{speed:.7}, bee:{speed:1,fly:true}, fish:{speed:.8,swim:true}, crab:{speed:.6}};
 export const MONSTERS = {troll:{speed:.6,hp:40,dmg:6}, yeti:{speed:.7,hp:34,dmg:5}, goblin:{speed:1.4,hp:8,dmg:2}, skeleton:{speed:.9,hp:10,dmg:2}, zombie:{speed:.5,hp:14,dmg:2}, dragon:{speed:2.2,hp:60,fly:true}, wyvern:{speed:2.6,hp:35,fly:true}};
 export const DAY = 240;
-const HP = {keep:220, wall:45, house:30, sawmill:40, tower:45, tent:12, farm:8, bridge:20, fence:10};
+// what monsters will smash: anything standing except bridges, rubble, stumps, rocks and empty building sites
+const SPARE = new Set(['bridge','rubble','stump','rock']);
+export const smashable = o => !!o && !SPARE.has(o.type) && !(o.need&&o.have===0);
+const HP = {oak:6,pine:6,autumn:6,palm:6,fat:7,tall:7,farm:5,keep:220, wall:45, house:30, sawmill:40, tower:45, tent:12, farm:8, bridge:20, fence:10};
 const HOUSE_PLANKS = 4, TOWER_PLANKS = 6, MAX_ACTORS = 40;
 
 export class Sim {
@@ -71,7 +74,13 @@ export class Sim {
   damage(x,y,n) {
     const o=this.at(x,y); if(!o) return;
     o.hp-=n; this.emit('chips',{x,y});
-    if(o.hp<=0) { this.set(x,y,null); this.emit('collapse',{x,y}); if(o.type==='house'||o.type==='tower') this.place(o.type,x,y); }
+    if(o.hp<=0) this.wreck(o,x,y);
+  }
+  wreck(o,x,y) {
+    if(TREES.includes(o.type)) { this.set(x,y,{type:'stump',hp:4,regrow:45,was:o.type}); this.emit('fell',{x,y,tree:o.type}); return; }
+    this.emit('collapse',{x,y,big:o.type==='house'||o.type==='tower'||o.type==='sawmill'||o.type==='keep'});
+    // villagers rebuild houses and towers on the ruins later
+    this.set(x,y,o.type==='keep'?null:{type:'rubble',hp:99,regrow:o.need?40:25,was:o.need?o.type:null,color:o.color});
   }
 
   // ---- movement ----
@@ -226,7 +235,7 @@ export class Sim {
         a.path=[a.aim||[this.rand()*this.cols,this.rand()*this.rows]];
       }
       a.state='walk';
-      if(this.flyStep(a,dt,spec.speed)&&a.aim) { const [x,y]=a.aim, o=this.at(x,y); this.emit('fire',{x:a.x,y:a.y,tx:x,ty:y,id:a.id}); if(o) this.ignite(o); a.aim=null; }
+      if(this.flyStep(a,dt,spec.speed)&&a.aim) { const [x,y]=a.aim, o=this.at(x,y); this.emit('fire',{x:a.x,y:a.y,tx:x,ty:y,id:a.id}); if(o) this.ignite(o); for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const n=this.at(x+dx,y+dy); if(n&&this.rand()<.35&&smashable(n)) this.ignite(n); } a.aim=null; }
       return;
     }
     if(leaving) { this.emit('poof',{x:a.x,y:a.y}); this.remove(a); return; }
@@ -235,9 +244,12 @@ export class Sim {
     if(foe) { a.path=[]; a.state='fight'; this.face(a,foe.x,foe.y); if(a.t<=0) { a.t=1.5; if(foe.kind==='guard'||foe.kind==='knight') this.hurt(foe,spec.dmg); else this.hurt(foe,1); } return; }
     if(a.path.length) { a.state='walk'; this.step(a,dt,spec.speed*(war&&this.isWater(Math.round(a.x),Math.round(a.y))?.5:1)); return; }
     const x=Math.round(a.x), y=Math.round(a.y);
-    const next=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>[x+dx,y+dy]).find(([nx,ny])=>BUILDINGS.has(this.at(nx,ny)?.type)&&this.at(nx,ny).type!=='bridge'&&!(this.at(nx,ny).need&&this.at(nx,ny).have===0));
-    if(next) { a.state='fight'; this.face(a,...next); if(a.t<=0) { a.t=1.5; this.damage(...next,spec.dmg*(war&&this.at(...next).type==='keep'?2.5:1)); } return; }
-    if(!(war&&this.seek(a,o=>o.type==='keep'))&&!this.seek(a,o=>BUILDINGS.has(o.type)&&o.type!=='bridge'&&!(o.need&&o.have===0))) this.wander(a);
+    const around=[[0,0],[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>[x+dx,y+dy]).filter(([nx,ny])=>smashable(this.at(nx,ny)));
+    // in a battle they head for the castle but flatten anything in reach on the way
+    const next=around.find(([nx,ny])=>this.at(nx,ny).type==='keep')||around.find(([nx,ny])=>BUILDINGS.has(this.at(nx,ny).type))||(this.rand()<.6||!war?around[0]:null);
+    if(next) { a.state='fight'; this.face(a,...next); if(a.t<=0) { a.t=1.5; const o=this.at(...next); this.damage(...next,spec.dmg*(war&&o.type==='keep'?2.5:1));
+      if(spec.hp>=30) { this.emit('stomp',{x:a.x,y:a.y}); for(const [dx,dy] of [[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]]) if(smashable(this.at(x+dx,y+dy))&&this.at(x+dx,y+dy).type!=='keep') this.damage(x+dx,y+dy,spec.dmg*.5); } } return; }
+    if(!(war&&this.seek(a,o=>o.type==='keep'))&&!this.seek(a,o=>BUILDINGS.has(o.type)&&o.type!=='bridge'&&!(o.need&&o.have===0))&&!this.seek(a,smashable)) this.wander(a);
     a.state=a.path.length?'walk':'idle';
   }
   edge(a) {
@@ -265,9 +277,10 @@ export class Sim {
         if(this.rain) { delete o.burn; this.dirty=true; return; }
         o.burn-=dt;
         if(this.rand()<dt*.05) { const n=this.at(x+(this.rand()<.5?1:-1),y); if(n&&TREES.includes(n.type)) this.ignite(n); }
-        if(o.burn<=0) { delete o.burn; this.emit('collapse',{x,y}); if(TREES.includes(o.type)) this.set(x,y,{type:'stump',hp:4,regrow:60,was:o.type}); else { this.set(x,y,null); if(o.need) this.place(o.type,x,y); } }
+        if(o.burn<=0) { delete o.burn; this.wreck(o,x,y); }
         return;
       }
+      if(o.type==='rubble'&&(o.regrow-=dt)<=0) { this.set(x,y,null); if(o.was) { this.place(o.was,x,y); const n=this.at(x,y); if(n&&o.color!==undefined) n.color=o.color; } return; }
       if(o.type==='stump'&&(o.regrow-=dt*boost)<=0) this.set(x,y,{type:o.was,hp:6,grow:.2});
       else if(TREES.includes(o.type)&&o.grow<1) o.grow=Math.min(1,o.grow+dt*boost/50);
       else if(o.type==='farm'&&o.grow<1) o.grow=Math.min(1,o.grow+dt*boost/40);

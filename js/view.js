@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {M, TEX, scenery, mountain, cloud, boulder} from './models.js?v=1797442504';
-import {Scenery} from './landscape.js?v=1797442504';
+import {M, TEX, scenery, mountain, cloud, boulder} from './models.js?v=1797442835';
+import {Scenery} from './landscape.js?v=1797442835';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
-import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js?v=1797442504';
+import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js?v=1797442835';
 
 const ACTORS={woodcutter:['worker',.85],builder:['worker',.85],farmer:['hooded_adventurer',.85],guard:['adventurer',.9],knight:['rogue',.95],king:['monarch',1.05],
   troll:['orc_brute',1.8],yeti:['yeti',1.7],goblin:['goblin',.75],skeleton:['skeleton',.95],zombie:['zombie',.95],dragon:['dragon',2.4],wyvern:['wyvern',1.9],
@@ -75,7 +75,9 @@ export class View {
     if(e.type==='chop'||e.type==='build'||e.type==='chips') this.burst(p.x,.5,p.z,0xc79a5b,4);
     else if(e.type==='saw') this.burst(p.x,.45,p.z,0xf0d9a0,5);
     else if(e.type==='place'||e.type==='spawn') this.burst(p.x,.2,p.z,0xffffff,6,1.2,.07,.5);
-    else if(e.type==='poof'||e.type==='collapse') this.burst(p.x,.4,p.z,0x999999,14,2,.14);
+    else if(e.type==='poof') this.burst(p.x,.4,p.z,0x999999,14,2,.14);
+    else if(e.type==='collapse'){ this.burst(p.x,.5,p.z,0x9a9a9a,e.big?40:16,e.big?3.5:2,.18,1,5); this.burst(p.x,.3,p.z,0x8a5a2c,e.big?16:6,3,.14,.9,8); if(e.big) this.burst(p.x,.8,p.z,0xd8d2c4,18,1.2,.35,1.6,-.6); }
+    else if(e.type==='stomp') this.burst(p.x,.05,p.z,0xb59b73,16,3,.12,.5,8);
     else if(e.type==='built'||e.type==='harvest') this.burst(p.x,1.4,p.z,0xffe066,20,2.5,.09,1.1);
     else if(e.type==='hit') this.burst(p.x,.7,p.z,0xff4444,4);
     else if(e.type==='thud'){this.burst(p.x,.15,p.z,0x9b7b55,18,3.5,.16,.7,7); this.burst(p.x,.1,p.z,0xcfc3a5,10,2,.2,.5,1);}

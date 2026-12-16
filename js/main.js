@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
-import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js?v=1797442504';
-import {LAST_WAVE} from './battle.js?v=1797442504';
-import {boulder} from './models.js?v=1797442504';
-import {View} from './view.js?v=1797442504';
-import {TEX} from './models.js?v=1797442504';
-import {Menu} from './menu.js?v=1797442504';
-import {Sound} from './audio.js?v=1797442504';
-import {fromCorners, fromPlane, gridFor} from './placement.js?v=1797442504';
+import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js?v=1797442835';
+import {LAST_WAVE} from './battle.js?v=1797442835';
+import {boulder} from './models.js?v=1797442835';
+import {View} from './view.js?v=1797442835';
+import {TEX} from './models.js?v=1797442835';
+import {Danger} from './danger.js?v=1797442835';
+import {Menu} from './menu.js?v=1797442835';
+import {Sound} from './audio.js?v=1797442835';
+import {fromCorners, fromPlane, gridFor} from './placement.js?v=1797442835';
 
 // Some headsets throw when room surfaces are read without permission, and three.js reads them every frame.
 // Turn that into "no surfaces" so the picture never stops.
@@ -29,6 +30,7 @@ const legs=new THREE.Group(); scene.add(legs);
 const dome=new THREE.Mesh(new THREE.SphereGeometry(45,24,12),new THREE.MeshBasicMaterial({side:THREE.BackSide,depthWrite:false})); dome.renderOrder=-1; dome.visible=false; scene.add(dome);
 function sea(on){ if(ar) on=false; dome.visible=on; floor.visible=on||!ar; floor.position.y=on?-.45:0; floor.scale.setScalar(on?8:1); floor.material.color.setHex(on?0x2f7fc0:0x6f756c); }
 const view=new View(scene), menu=new Menu(), sound=new Sound(); view.camera=camera;
+const danger=new Danger(scene); let fightBack=true;
 
 // ---- big messages that float in front of you ----
 const notice=(()=>{const c=document.createElement('canvas'); c.width=1024; c.height=256; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
@@ -159,7 +161,8 @@ function command(id){
   if(id==='!start'){ sim.startBattle(); menu.tool='hand'; }
   if(id==='!end'&&sim.battle) sim.endBattle();
   if(id==='!wave'){ if(sim.battle) sim.launchWave(); else notice.say('No battle yet','Press Start battle first',3); }
-  if(id==='!heal') sim.heal();
+  if(id==='!heal'){ sim.heal(); danger.hp=100; }
+  if(id==='!fightback'){ fightBack=!fightBack; danger.clear(); menu.labels['!fightback']=`🎯 Attack me: ${fightBack?'ON':'off'}`; }
   if(id==='!shrink') shrink(!small);
   if(id==='!raids'){sim.raids=!sim.raids; sim.raidIn=8; menu.labels['!raids']=`⚔ Raids: ${sim.raids?'ON':'off'}`;}
   if(id==='!move'&&renderer.xr.isPresenting&&ar) startPlacing();
@@ -272,7 +275,7 @@ async function start(mode){
   const session=await navigator.xr.requestSession(mode,{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking','plane-detection']});
   planesOK=!session.enabledFeatures||session.enabledFeatures.includes('plane-detection'); scanned=false;
   ar=mode==='immersive-ar'; scene.background=ar?null:DAYSKY; floor.visible=!ar; for(const m of handModels) m.visible=!ar;
-  session.addEventListener('end',()=>{small=false; sea(false); notice.visible=false; for(const c of controllers){ const h=c.userData.held; if(h){ c.userData.held=null; if(h.rock) scene.remove(h.rock); else sim.drop(h.actor,h.actor.x,h.actor.y); } } save(); placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=legs.visible=true; clearPlanes(); ar=false; floor.visible=true; desktop(); $('ui').hidden=false;});
+  session.addEventListener('end',()=>{danger.clear(); small=false; sea(false); notice.visible=false; for(const c of controllers){ const h=c.userData.held; if(h){ c.userData.held=null; if(h.rock) scene.remove(h.rock); else sim.drop(h.actor,h.actor.x,h.actor.y); } } save(); placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=legs.visible=true; clearPlanes(); ar=false; floor.visible=true; desktop(); $('ui').hidden=false;});
   await renderer.xr.setSession(session); $('ui').hidden=true;
   if(ar){ startPlacing(); } else { surface={center:new THREE.Vector3(0,.78,-.65),width:1.1,depth:.72,yaw:0}; if(fresh){newSim(); fresh=false;} rebuild(); }
 }
@@ -319,6 +322,16 @@ function step(time,xrFrame){
   if(small) followMenu();
   if(notice.visible&&(notice.left-=dt)<=0) notice.visible=false;
   view.camera=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
+  if(renderer.xr.isPresenting&&!placing&&fightBack&&!paused){
+    const handsAt=[]; for(const [n,c] of controllers.entries()){ if(!c.userData.source) continue; handsAt.push(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld)); const j=renderer.xr.getHand(n).joints?.['middle-finger-metacarpal']; if(j?.visible!==false&&c.userData.source.hand&&j) handsAt.push(j.getWorldPosition(new THREE.Vector3())); }
+    danger.update(dt,sim,headPos(),handsAt,a=>{ const v=view.live.get(a.id); return v?v.root.getWorldPosition(new THREE.Vector3()):null; },view.board.scale.x,(type,e={})=>{
+      sound.play(type);
+      if(type==='playerhit'){ for(const c of controllers) buzz(c,1,180); }
+      if(type==='block'){ const c=controllers.reduce((b,c)=>new THREE.Vector3().setFromMatrixPosition(c.matrixWorld).distanceTo(e.at)<new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).distanceTo(e.at)?c:b); buzz(c,.8,60); const q=view.board.worldToLocal(e.at.clone()); view.burst(q.x,q.y,q.z,e.fire?0xff9a2a:0x9a9a9a,14,3,.12,.5,4); if(sim.battle) sim.battle.score+=5; }
+      if(type==='knockout'){ notice.say('Knocked out!','The monsters smash your castle while you recover',4); const k=sim.findKeep?.(); if(k){ k.o.hp-=k.o.max*.15; if(k.o.hp<=0) sim.wreck(k.o,k.x,k.y); } }
+      if(type==='wakeup') notice.say('Back on your feet!','Swat rocks and fireballs with your hands',2.5);
+    });
+  } else if(danger.shots.length) danger.clear();
   view.sync(sim,paused?0:dt*speed,time/1000);
   view.cursor.visible&&=controllers.some(c=>c.userData.source);
   for(const e of sim.events){ view.effect(e,sim); sound.play(e.type);
@@ -334,8 +347,9 @@ function step(time,xrFrame){
   if(small){ dome.material.color.copy(skyColor); dome.position.copy(headPos()); }
   sound.battle((sim.raids||sim.battle?.phase==='fight')&&sim.monsters().length>0);
   if((statusIn-=dt)<=0){statusIn=.5; const b=sim.battle, k=b&&sim.findKeep();
-    menu.setStatus(b?`⚔ Night ${b.wave}/${LAST_WAVE}${b.phase==='prepare'?` in ${Math.ceil(b.timer)}s`:''}   ✨ ${Math.floor(b.mana)}   🏰 ${k?Math.ceil(100*k.o.hp/k.o.max):0}%   🏆 ${b.score}`
-      :`👥 ${sim.villagers().length}   🪵 planks ${sim.stock.planks}   🌾 food ${sim.stock.food}   ${sim.night?'🌙 night':'☀ day'}${sim.monsters().length?'   ⚠ monsters!':''}`);}
+    const heart=renderer.xr.isPresenting&&fightBack?`❤ ${Math.ceil(danger.hp)}   `:'';
+    menu.setStatus(heart+(b?`⚔ Night ${b.wave}/${LAST_WAVE}${b.phase==='prepare'?` in ${Math.ceil(b.timer)}s`:''}   ✨ ${Math.floor(b.mana)}   🏰 ${k?Math.ceil(100*k.o.hp/k.o.max):0}%   🏆 ${b.score}`
+      :`👥 ${sim.villagers().length}   🪵 planks ${sim.stock.planks}   🌾 food ${sim.stock.food}   ${sim.night?'🌙 night':'☀ day'}${sim.monsters().length?'   ⚠ monsters!':''}`));}
   if((saveIn-=dt)<=0){saveIn=5; save();}
   renderer.shadowMap.needsUpdate=(++frames%3===0||frames<10);
 }
@@ -345,5 +359,5 @@ addEventListener('pagehide',save);
 view.load((n,all)=>$('status').textContent=n<all?`Loading ${n} of ${all}…`:'Ready').then(()=>{
   restore(); menu.labels['!raids']=`⚔ Raids: ${sim.raids?'ON':'off'}`; menu.draw(); desktop(); renderer.setAnimationLoop(frame);
   for(const [id,mode] of [['ar','immersive-ar'],['vr','immersive-vr']]){const b=$(id); b.onclick=()=>start(mode).catch(e=>$('status').textContent=e.message); navigator.xr?.isSessionSupported(mode).then(ok=>b.hidden=!ok);}
-  window.game={get sim(){return sim},get frames(){return frames},shrink,command,notice,get small(){return small},view,menu,camera,scene,renderer,controllers,get placing(){return placing},get surface(){return surface},ready:true};
+  window.game={get sim(){return sim},danger,get frames(){return frames},shrink,command,notice,get small(){return small},view,menu,camera,scene,renderer,controllers,get placing(){return placing},get surface(){return surface},ready:true};
 });

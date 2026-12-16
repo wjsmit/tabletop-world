@@ -16,6 +16,8 @@ Open https://wjsmit.github.io/tabletop-world/ in the headset's browser.
 On the **Battle** tab, press **Start battle**: ten nights of monsters attack your castle.
 - **Grab** a monster and flick it away: hard landings and water hurt, and off the table is the end of it.
 - **Boulder:** pinch, swing and let go to throw. A quick pinch lobs one at whatever you point at.
+- Monsters throw rocks and spit fire at **you**. Dodge, or swat them away with your hand. Too many hits knock you out for a few seconds. Switch this off on the Battle tab.
+- Monsters smash trees, fences, farms and houses. Houses become rubble that villagers rebuild later.
 - Boulders, lightning, rain and healing use magic, which refills. Walls, towers and guards help.
 
 **World → Shrink me** puts you inside the village. Left stick walks, right stick turns.

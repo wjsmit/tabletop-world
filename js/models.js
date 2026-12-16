@@ -1,7 +1,7 @@
 // All scenery is built here from simple solids and the shared textures. One unit = one grid cell.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {makeTextures} from './textures.js?v=1797442504';
+import {makeTextures} from './textures.js?v=1797442835';
 
 const T=makeTextures(), V=new THREE.Vector3();
 const mat=(map,color=0xffffff,extra={})=>new THREE.MeshLambertMaterial({map,color,...extra});
@@ -142,6 +142,7 @@ const PROPS={
   barrel:()=>{const k=kit().cyl(M.plank,.17,.2,.24,0,0,0,11).cyl(M.plank,.2,.17,.24,0,.24,0,11).cyl(M.darkwood,.15,.15,.02,0,.475,0,11); for(const [y,r] of [[.07,.193],[.23,.206],[.39,.193]]) k.cyl(M.iron,r,r,.035,0,y,0,11); return k;},
   chest:()=>kit().box(M.plank,.48,.24,.32).add(M.darkwood,new THREE.CylinderGeometry(.16,.16,.48,10,1,false,0,Math.PI),0,.24,0,0,0,Math.PI/2).box(M.gold,.06,.42,.34,-.15,0,0).box(M.gold,.06,.42,.34,.15,0,0).box(M.gold,.08,.1,.04,0,.18,.17),
   fence:()=>{const k=kit(); for(const x of [-.46,0,.46]) k.box(M.darkwood,.09,.46,.09,x,0,0).cone(M.darkwood,.064,.09,x,.46,0,4,.78); for(const y of [.14,.32]) k.box(M.plank,1,.07,.045,0,y,0); return k;},
+  rubble:v=>{const k=kit(); for(let i=0;i<7;i++) k.blob(i%3?M.stone:M.plaster,.12+.05*(i%3),.07+.03*(i%2),.12,Math.cos(i*2.3+v)*.28,.04,Math.sin(i*2.3+v)*.28,i+v,.2); for(let i=0;i<3;i++) k.box(M.darkwood,.5,.05,.07,Math.cos(i*2.1)*.1,.08+i*.03,Math.sin(i*2.1)*.1,0,i*1.1+v,.25); return k;},
   wall:()=>{const k=kit().box(M.stone,1.02,.52,.34); for(const x of [-.34,0,.34]) k.box(M.stone,.22,.15,.36,x,.52,0); return k;},
   obelisk:()=>kit().box(M.stone,.6,.14,.6).box(M.stone,.44,.12,.44,0,.14,0).cyl(M.rock,.11,.18,1.3,0,.26,0,4,0,.78,0).cone(M.gold,.11,.2,0,1.56,0,4,.78),
   column:()=>kit().box(M.stone,.46,.12,.46).cyl(M.plaster,.13,.15,1,0,.12,0,12).box(M.stone,.4,.11,.4,0,1.12,0).blob(M.leaf,.1,.07,.1,.14,.14,.14,2)

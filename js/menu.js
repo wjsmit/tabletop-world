@@ -1,7 +1,7 @@
 // The control panel: a flat canvas you point at.
 import * as THREE from 'three';
 const TABS={
-  Battle:[['!start','⚔ Start battle'],['!wave','🌙 Attack now'],['!heal','💚 Heal (30)'],['!end','🏳 End battle'],['wall','🧱 Wall'],['tower','🗼 Archer tower'],['+guard','🛡 Guard'],['+knight','⚔ Knight']],
+  Battle:[['!start','⚔ Start battle'],['!wave','🌙 Attack now'],['!heal','💚 Heal (30)'],['!end','🏳 End battle'],['!fightback','🎯 Attack me: ON'],['wall','🧱 Wall'],['tower','🗼 Archer tower'],['+guard','🛡 Guard'],['+knight','⚔ Knight']],
   Nature:[['oak','🌳 Oak'],['pine','🌲 Pine'],['autumn','🍂 Autumn'],['palm','🌴 Palm'],['fat','🌳 Round'],['tall','🌲 Tall pine'],['bush','🌿 Bush'],['flower','🌺 Flower'],['mushroom','🍄 Mushroom'],['cactus','🌵 Cactus'],['rock','🪨 Rock'],['log','🪵 Log'],['water','💧 River (drag)']],
   Village:[['house','🏠 House site'],['sawmill','🪚 Woodshop'],['farm','🌾 Farm'],['tower','🗼 Tower site'],['bridge','🌉 Bridge'],['fence','🚧 Fence'],['tent','⛺ Tent'],['campfire','🔥 Campfire'],['barrel','🛢 Barrel'],['chest','🧰 Chest'],['obelisk','🗿 Obelisk'],['column','🏛 Column']],
   People:[['+woodcutter','🪓 Woodcutter'],['+builder','🔨 Builder'],['+farmer','👩‍🌾 Farmer'],['+guard','🛡 Guard'],['+knight','⚔ Knight'],['+king','👑 King']],

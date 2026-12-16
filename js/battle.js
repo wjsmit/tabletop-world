@@ -1,5 +1,5 @@
 // Defend the realm: waves of monsters, a castle to protect, and powers thrown by hand.
-import {Sim, MONSTERS, VILLAGERS, SOLID} from './sim.js?v=1797442504';
+import {Sim, MONSTERS, VILLAGERS, SOLID} from './sim.js?v=1797442835';
 
 export const LAST_WAVE=10;
 export const WAVES=[
@@ -17,7 +17,7 @@ P.startBattle=function(){
     if(!best){best=[Math.floor(cx),Math.floor(cy)]; this.erase(...best); this.erase(...best);}
     this.place('keep',...best); keep=this.findKeep();
   }
-  keep.o.level=1; keep.o.hp=keep.o.max=220; delete keep.o.burn;
+  keep.o.level=1; keep.o.hp=keep.o.max=260; delete keep.o.burn;
   this.battle={wave:1,phase:'prepare',timer:30,queue:[],gap:0,mana:100,max:100,score:0};
   const near=(kind,n)=>{for(let i=0;i<n;i++){const a=this.spawn(kind,keep.x,keep.y); if(a) this.drop(a,keep.x,keep.y+1);}};
   near('guard',2); near('knight',1);
@@ -93,12 +93,12 @@ P.updateBattle=function(dt){
   if(!keep){ b.phase='lost'; this.emit('banner',{text:'The castle has fallen',sub:`Night ${b.wave} · score ${b.score} · try again from the Battle tab`,long:true}); this.emit('defeat'); return; }
   if(b.phase==='prepare'){ b.timer-=dt; if(b.timer<=0) this.launchWave(); return; }
   b.gap-=dt;
-  if(b.queue.length&&b.gap<=0){ const k=b.queue.shift(), a=this.spawn(k,...this.edge()); if(!a) b.queue.unshift(k); else a.hp=a.max=Math.round(a.hp*(1+.12*(b.wave-1))); b.gap=1.1; }
+  if(b.queue.length&&b.gap<=0){ const k=b.queue.shift(), a=this.spawn(k,...this.edge()); if(!a) b.queue.unshift(k); else a.hp=a.max=Math.round(a.hp*(1+.08*(b.wave-1))); b.gap=1.1; }
   if(!b.queue.length&&!this.monsters().length){
     if(b.wave>=LAST_WAVE){ b.phase='won'; this.emit('banner',{text:'VICTORY!',sub:`The realm is safe · score ${b.score}`,long:true}); this.emit('built',{x:keep.x,y:keep.y}); return; }
     b.wave++; b.phase='prepare'; b.timer=25; b.max+=8; b.mana=b.max;
     const level=b.wave>6?3:b.wave>3?2:1;
-    if(level>keep.o.level){ keep.o.level=level; keep.o.max=220+(level-1)*90; this.emit('banner',{text:'Your castle grows!',sub:`A new knight joins · night ${b.wave} in 25 seconds`}); }
+    if(level>keep.o.level){ keep.o.level=level; keep.o.max=260+(level-1)*90; this.emit('banner',{text:'Your castle grows!',sub:`A new knight joins · night ${b.wave} in 25 seconds`}); }
     else this.emit('banner',{text:'Attack beaten!',sub:`Night ${b.wave} in 25 seconds`});
     keep.o.hp=Math.min(keep.o.max,keep.o.hp+60);
     const a=this.spawn(level>keep.o.level?'knight':'guard',keep.x,keep.y); if(a) this.drop(a,keep.x,keep.y+1);
