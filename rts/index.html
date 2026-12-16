@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tabletop Tactics</title>
+<style>body{margin:0;overflow:hidden;font-family:sans-serif;background:#a9cfe8}
+#ui{position:fixed;top:8px;left:0;right:0;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+button,a.b{font-size:20px;padding:12px 18px;border-radius:10px;border:0;background:#1f4e79;color:#fff;text-decoration:none}[hidden]{display:none!important}
+#status{background:#fffd;color:#000;padding:6px 10px;border-radius:8px}
+#help{position:fixed;bottom:8px;left:8px;right:8px;text-align:center;color:#123;font-size:14px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="ui"><button id="ar" hidden>▶ Battle on my table</button><button id="vr" hidden>Enter VR</button><button id="start">⚔ Start battle</button><a class="b" href="../">🏰 Village game</a><span id="status">Loading…</span></div>
+<div id="help">On a screen: click or drag a box to select your blue regiments, then click the ground to move or an enemy to attack (right-click also orders).</div>
+<script type="module" src="js/main.js?v=1797449321"></script>
+</body>
+</html>

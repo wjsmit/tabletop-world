@@ -1,5 +1,9 @@
 # Tabletop World
 
+Two games for Meta Quest, played on your real table:
+- **Tabletop World** (this page): a living village to build and defend.
+- **Tabletop Tactics** (`rts/`): a real-time battle between regiments, at https://wjsmit.github.io/tabletop-world/rts/
+
 A living miniature world for Meta Quest, played on your real table or bed.
 Open https://wjsmit.github.io/tabletop-world/ in the headset's browser.
 
@@ -29,3 +33,17 @@ Farmers harvest wheat, guards and knights fight monsters, trees grow back and pe
 ## Credits
 Scenery and textures are generated in code (`js/models.js`, `js/textures.js`).
 Animated people and creatures, and sounds, are CC0: see `assets/NOTICE.txt`. Built with three.js.
+
+## Tabletop Tactics
+Command regiments of spearmen, knights and archers against goblins, orc brutes, skeleton archers, a troll and a dragon.
+Hold more of the three bridge flags than the enemy to drain their army; losing regiments drains yours.
+- **Select:** tap a regiment, or drag a box across the table. Grip clears the selection.
+- **Order:** tap the ground to move (they form up), tap an enemy to attack.
+- **Counters:** spearmen stop knights, trolls and charges; knights ride down archers; archers beat slow infantry and are the answer to the dragon. Forests slow units and stop half the arrows.
+- **Charge** (knights) and **Volley** (archers) recover over time. **Zoom** brings you down to the battle line.
+
+### How it was balanced
+`rts/js/rts.js` holds the rules with no graphics. Equal-budget armies of every pair of unit types were simulated to tune the counters,
+then five strategies for the enemy general played every strategy for the player side over hundreds of simulated battles.
+The enemy draws its strategy from the Nash equilibrium of that tournament, so no single approach beats it reliably,
+and it rethinks every two minutes. Easy uses its two weakest strategies on purpose; Hard makes it sharper and stronger.

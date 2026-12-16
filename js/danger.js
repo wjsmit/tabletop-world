@@ -1,7 +1,7 @@
 // Monsters fight back: rocks and fireballs fly at your head. Dodge them or swat them with a hand.
 import * as THREE from 'three';
-import {MONSTERS} from './sim.js?v=1797442835';
-import {M} from './models.js?v=1797442835';
+import {MONSTERS} from './sim.js?v=1797449492';
+import {M} from './models.js?v=1797449492';
 
 const ROCK=new THREE.IcosahedronGeometry(1,0), FIRE=new THREE.IcosahedronGeometry(1,1);
 const fireMat=new THREE.MeshBasicMaterial({color:0xff7a1a}), glowMat=new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.5,depthWrite:false});

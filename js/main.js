@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
-import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js?v=1797442835';
-import {LAST_WAVE} from './battle.js?v=1797442835';
-import {boulder} from './models.js?v=1797442835';
-import {View} from './view.js?v=1797442835';
-import {TEX} from './models.js?v=1797442835';
-import {Danger} from './danger.js?v=1797442835';
-import {Menu} from './menu.js?v=1797442835';
-import {Sound} from './audio.js?v=1797442835';
-import {fromCorners, fromPlane, gridFor} from './placement.js?v=1797442835';
+import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js?v=1797449492';
+import {LAST_WAVE} from './battle.js?v=1797449492';
+import {boulder} from './models.js?v=1797449492';
+import {View} from './view.js?v=1797449492';
+import {TEX} from './models.js?v=1797449492';
+import {Danger} from './danger.js?v=1797449492';
+import {Menu} from './menu.js?v=1797449492';
+import {Sound} from './audio.js?v=1797449492';
+import {fromCorners, fromPlane, gridFor} from './placement.js?v=1797449492';
 
 // Some headsets throw when room surfaces are read without permission, and three.js reads them every frame.
 // Turn that into "no surfaces" so the picture never stops.

@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {M, TEX, scenery, mountain, cloud, boulder} from './models.js?v=1797442835';
-import {Scenery} from './landscape.js?v=1797442835';
+import {M, TEX, scenery, mountain, cloud, boulder} from './models.js?v=1797449492';
+import {Scenery} from './landscape.js?v=1797449492';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
-import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js?v=1797442835';
+import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js?v=1797449492';
 
 const ACTORS={woodcutter:['worker',.85],builder:['worker',.85],farmer:['hooded_adventurer',.85],guard:['adventurer',.9],knight:['rogue',.95],king:['monarch',1.05],
   troll:['orc_brute',1.8],yeti:['yeti',1.7],goblin:['goblin',.75],skeleton:['skeleton',.95],zombie:['zombie',.95],dragon:['dragon',2.4],wyvern:['wyvern',1.9],

@@ -1,7 +1,7 @@
 // All scenery is built here from simple solids and the shared textures. One unit = one grid cell.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {makeTextures} from './textures.js?v=1797442835';
+import {makeTextures} from './textures.js?v=1797449492';
 
 const T=makeTextures(), V=new THREE.Vector3();
 const mat=(map,color=0xffffff,extra={})=>new THREE.MeshLambertMaterial({map,color,...extra});
@@ -42,7 +42,7 @@ class Kit{
     return group;
   }
 }
-const kit=()=>new Kit();
+export const kit=()=>new Kit();
 
 function tree(kind,v){
   const k=kit(), s=v*2+1, o=(v-1)*.09;
