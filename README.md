@@ -8,7 +8,8 @@ Open https://wjsmit.github.io/tabletop-world/ in the headset's browser.
   If none is highlighted, touch three points: near-left corner, near-right corner, far edge.
 - **Build:** pick something on the panel, then point at the board. Drag to paint rivers and fences.
 - **Grab** a person, animal or monster with the grip button (or the Grab tool and a pinch).
-- **Right stick:** left/right turns the next piece (trees stay as they are), up/down adjusts board height.
+- **Turning:** tap a piece again with the same tool, use the Turn tool, or flick the right stick while pointing at it. Walls and fences line up by themselves, and you can drag to draw them.
+- **Right stick up/down** adjusts board height.
 - **Monsters** tab: place them one at a time, or switch on Raids. Raids are off to begin with.
 
 ## Battle

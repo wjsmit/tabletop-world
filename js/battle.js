@@ -1,5 +1,5 @@
 // Defend the realm: waves of monsters, a castle to protect, and powers thrown by hand.
-import {Sim, MONSTERS, VILLAGERS, SOLID} from './sim.js';
+import {Sim, MONSTERS, VILLAGERS, SOLID} from './sim.js?v=1797442504';
 
 export const LAST_WAVE=10;
 export const WAVES=[

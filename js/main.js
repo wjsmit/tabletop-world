@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
-import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js';
-import {LAST_WAVE} from './battle.js';
-import {boulder} from './models.js';
-import {View} from './view.js';
-import {TEX} from './models.js';
-import {Menu} from './menu.js';
-import {Sound} from './audio.js';
-import {fromCorners, fromPlane, gridFor} from './placement.js';
+import {Sim, TREES, VILLAGERS, MONSTERS, DAY} from './sim.js?v=1797442504';
+import {LAST_WAVE} from './battle.js?v=1797442504';
+import {boulder} from './models.js?v=1797442504';
+import {View} from './view.js?v=1797442504';
+import {TEX} from './models.js?v=1797442504';
+import {Menu} from './menu.js?v=1797442504';
+import {Sound} from './audio.js?v=1797442504';
+import {fromCorners, fromPlane, gridFor} from './placement.js?v=1797442504';
 
+// Some headsets throw when room surfaces are read without permission, and three.js reads them every frame.
+// Turn that into "no surfaces" so the picture never stops.
+if(globalThis.XRFrame){ const d=Object.getOwnPropertyDescriptor(XRFrame.prototype,'detectedPlanes');
+  if(d?.get) Object.defineProperty(XRFrame.prototype,'detectedPlanes',{configurable:true,get(){ try{ return d.get.call(this); }catch(e){ return undefined; } }}); }
 const KEY='tabletop-v2', $=id=>document.getElementById(id);
 const scene=new THREE.Scene(), DAYSKY=new THREE.Color(0xbfe0f5), NIGHTSKY=new THREE.Color(0x1b2745);
 const skyColor=new THREE.Color(), SKY=[[0,0xf2a86b],[.1,0xbfe0f5],[.58,0xbfe0f5],[.68,0xff9a62],[.76,0x1b2745],[.97,0x1b2745],[1,0xf2a86b]].map(([t,c])=>[t,new THREE.Color(c)]);
@@ -23,7 +27,7 @@ const floor=new THREE.Mesh(new THREE.CircleGeometry(5,48).rotateX(-Math.PI/2),ne
 const legs=new THREE.Group(); scene.add(legs);
 // headsets ignore the background colour in mixed reality, so being tiny needs a real sky around you
 const dome=new THREE.Mesh(new THREE.SphereGeometry(45,24,12),new THREE.MeshBasicMaterial({side:THREE.BackSide,depthWrite:false})); dome.renderOrder=-1; dome.visible=false; scene.add(dome);
-function sea(on){ dome.visible=on; floor.visible=on||!ar; floor.position.y=on?-.45:0; floor.scale.setScalar(on?8:1); floor.material.color.setHex(on?0x2f7fc0:0x6f756c); }
+function sea(on){ if(ar) on=false; dome.visible=on; floor.visible=on||!ar; floor.position.y=on?-.45:0; floor.scale.setScalar(on?8:1); floor.material.color.setHex(on?0x2f7fc0:0x6f756c); }
 const view=new View(scene), menu=new Menu(), sound=new Sound(); view.camera=camera;
 
 // ---- big messages that float in front of you ----
@@ -51,7 +55,7 @@ function shrink(on){
   view.board.position.set(head.x-offset.x,.002,head.z-offset.z);
   menu.mesh.position.copy(head).addScaledVector(f,.6); menu.mesh.position.y=head.y-.5; menu.mesh.rotation.set(-.75,view.board.rotation.y,0,'YXZ');
   legs.clear(); sea(true); shadowArea(new THREE.Vector3(head.x,0,head.z),10);
-  notice.say('You are tiny!','Left stick walks. With hands: pinch the ground using Grab',6);
+  notice.say('You are tiny!',ar?'Left stick walks. Your room stays visible':'Left stick walks. With hands: pinch the ground using Grab',6);
 }
 // move the world so the player appears to travel
 function travel(dx,dz){ view.board.position.x-=dx; view.board.position.z-=dz; }
@@ -84,7 +88,7 @@ function layout(){
 function rebuild(){ small=false; delete menu.labels['!shrink']; view.rebuildBase(sim); layout(); sea(false); }
 
 // ---- finding your table or bed ----
-let ar=false, placing=false, corners=[], planeMeshes=new Map();
+let planesOK=true, ar=false, placing=false, corners=[], planeMeshes=new Map();
 const banner=(()=>{const c=document.createElement('canvas'); c.width=1024;c.height=512; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
   const m=new THREE.Mesh(new THREE.PlaneGeometry(.6,.3),new THREE.MeshBasicMaterial({map:t,depthTest:false})); m.renderOrder=10; m.visible=false; scene.add(m);
   m.say=step=>{const g=c.getContext('2d'); g.fillStyle='#14202e'; g.fillRect(0,0,1024,512); g.fillStyle='#fff'; g.textAlign='center'; g.font='bold 48px sans-serif'; g.fillText('Choose your table or bed',512,62);
@@ -95,7 +99,7 @@ const banner=(()=>{const c=document.createElement('canvas'); c.width=1024;c.heig
   return m;})();
 const headPos=()=>renderer.xr.isPresenting?renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):camera.position.clone();
 let bannerDue=0;
-function startPlacing(){ if(small) shrink(false); placing=true; seen=0; corners=[]; view.board.visible=menu.mesh.visible=false; legs.visible=false; banner.say(0); banner.visible=true; bannerDue=20; }
+function startPlacing(){ if(small) shrink(false); placing=true; seen=0; corners=[]; view.board.visible=menu.mesh.visible=false; legs.visible=false; banner.say(0); banner.visible=true; bannerDue=2; }
 function finishPlacing(s){
   if(s) surface=s; placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=true; legs.visible=true; clearPlanes();
   for(const d of dots) scene.remove(d); dots.length=0;
@@ -115,7 +119,9 @@ function corner(p){
 }
 function clearPlanes(){for(const m of planeMeshes.values()) scene.remove(m); planeMeshes.clear();}
 function updatePlanes(frame){
-  const ref=renderer.xr.getReferenceSpace(), found=frame.detectedPlanes||new Set();
+  if(!planesOK) return;
+  let found; try{ found=frame.detectedPlanes; }catch(e){ planesOK=false; return; }
+  const ref=renderer.xr.getReferenceSpace(); if(!found) return;
   for(const plane of found){
     if(plane.orientation!=='horizontal') continue; const pose=frame.getPose(plane.planeSpace,ref); if(!pose) continue;
     const y=pose.transform.position.y; if(y<.2||y>1.3) continue;
@@ -169,7 +175,15 @@ function command(id){
   }
   menu.draw();
 }
-const PAINT=new Set(['water','erase','fence']);
+const PAINT=new Set(['water','erase','fence','wall']), LINES=new Set(['wall','fence']);
+function spin(o){ o.rot=((o.rot||0)+1)%4; sim.dirty=true; sound.play('place'); }
+// walls and fences turn to join up with their neighbours
+function lineUp(type,x,y){
+  const same=(dx,dy)=>sim.at(x+dx,y+dy)?.type===type, ns=same(0,1)||same(0,-1), ew=same(1,0)||same(-1,0);
+  const rot=ns&&!ew?1:ew&&!ns?0:turn%2;
+  for(const [dx,dy,r] of [[1,0,0],[-1,0,0],[0,1,1],[0,-1,1]]){ const n=sim.at(x+dx,y+dy); if(n?.type===type&&!(r===1?sim.at(x+dx+1,y+dy)?.type===type||sim.at(x+dx-1,y+dy)?.type===type:sim.at(x+dx,y+dy+1)?.type===type||sim.at(x+dx,y+dy-1)?.type===type)){ n.rot=r; sim.dirty=true; } }
+  return rot;
+}
 function use(t,first){
   const tool=menu.tool;
   if(tool==='hand'||tool==='boulder') return;
@@ -177,14 +191,18 @@ function use(t,first){
   if(!t.cell) return;
   if(tool==='erase'){ if(t.actor) sim.remove(t.actor); else sim.erase(...t.cell); return; }
   if(tool==='lightning'){ if(first&&sim.spend('lightning')) sim.lightning(...(t.actor?[Math.round(t.actor.x),Math.round(t.actor.y)]:t.cell)); return; }
-  if(tool==='turn'){ const o=sim.at(...t.cell); if(first&&o&&!TREES.includes(o.type)){o.rot=((o.rot||0)+1)%4; sim.dirty=true;} return; }
-  if(sim.place(tool,...t.ground)){ const o=sim.at(...t.ground); if(o&&!TREES.includes(o.type)) o.rot=turn; }
+  if(tool==='turn'){ const o=sim.at(...t.cell); if(first&&o&&!TREES.includes(o.type)) spin(o); return; }
+  const here=sim.at(...t.cell);
+  // tapping a piece with its own tool turns it
+  if(first&&here&&here.type===tool&&!TREES.includes(tool)){ spin(here); return; }
+  if(sim.place(tool,...t.ground)){ const o=sim.at(...t.ground); if(o&&!TREES.includes(o.type)) o.rot=LINES.has(tool)?lineUp(tool,...t.ground):turn; }
 }
 
 const hands=new XRHandModelFactory(), handModels=[];
 const controllers=[0,1].map(n=>{
   const c=renderer.xr.getController(n), state=c.userData;
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({transparent:true,opacity:.6})); c.add(line); state.line=line;
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xffe27a})); c.add(line); state.line=line;
+  const dot=new THREE.Mesh(new THREE.SphereGeometry(.006,8,6),new THREE.MeshBasicMaterial({color:0xffe27a})); dot.position.z=-1; line.add(dot);
   const hand=renderer.xr.getHand(n), model=hands.createHandModel(hand,'spheres'); hand.add(model); scene.add(hand); handModels.push(model);
   c.addEventListener('connected',e=>state.source=e.data);
   c.addEventListener('disconnected',()=>{state.source=null; release(c);});
@@ -252,6 +270,7 @@ addEventListener('pointerup',()=>mouseHeld=false);
 async function start(mode){
   sound.start();
   const session=await navigator.xr.requestSession(mode,{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking','plane-detection']});
+  planesOK=!session.enabledFeatures||session.enabledFeatures.includes('plane-detection'); scanned=false;
   ar=mode==='immersive-ar'; scene.background=ar?null:DAYSKY; floor.visible=!ar; for(const m of handModels) m.visible=!ar;
   session.addEventListener('end',()=>{small=false; sea(false); notice.visible=false; for(const c of controllers){ const h=c.userData.held; if(h){ c.userData.held=null; if(h.rock) scene.remove(h.rock); else sim.drop(h.actor,h.actor.x,h.actor.y); } } save(); placing=false; banner.visible=false; view.board.visible=menu.mesh.visible=legs.visible=true; clearPlanes(); ar=false; floor.visible=true; desktop(); $('ui').hidden=false;});
   await renderer.xr.setSession(session); $('ui').hidden=true;
@@ -263,11 +282,17 @@ function desktop(){
 }
 
 let last=0, frames=0, saveIn=5, statusIn=0, flick=false, scanned=false, seen=0;
+let lastError='';
 function frame(time,xrFrame){
-  const dt=Math.min((time-last)/1000,.05)||0; last=time;
+  try{ step(time,xrFrame); }
+  catch(e){ const msg=String(e?.message||e); if(msg!==lastError){ lastError=msg; console.error(e); $('status').textContent='Error: '+msg; try{ notice.say('Something went wrong',msg.slice(0,90),8); }catch(_){} } }
+  try{ renderer.render(scene,camera); }catch(e){ console.error(e); }
+}
+function step(time,xrFrame){
+  const dt=Math.max(0,Math.min((time-last)/1000,.05))||0; last=time;
   if(placing&&xrFrame){
     updatePlanes(xrFrame);
-    if(bannerDue>0&&--bannerDue===0){const h=headPos(), f=new THREE.Vector3(0,0,-1).applyQuaternion(renderer.xr.getCamera().quaternion).setY(0).normalize(); banner.position.copy(h).addScaledVector(f,.8); banner.position.y-=.12; banner.lookAt(h);}
+    if(bannerDue>0&&--bannerDue===0||banner.position.distanceTo(headPos())>2){const h=headPos(), f=new THREE.Vector3(0,0,-1).applyQuaternion(renderer.xr.getCamera().quaternion).setY(0).normalize(); banner.position.copy(h).addScaledVector(f,.8); banner.position.y-=.12; banner.lookAt(h);}
     // with no room scan there are no surfaces to show, so offer to make one, once
     seen+=dt; const s=renderer.xr.getSession(); if(!scanned&&!corners.length&&seen>4&&!planeMeshes.size&&s.initiateRoomCapture){scanned=true; s.initiateRoomCapture().catch(()=>{});}
   }
@@ -280,7 +305,7 @@ function frame(time,xrFrame){
       const x=g.axes[2]||0,y=g.axes[3]||0;
       if(Math.abs(x)>.7&&!flick){ flick=true;
         if(small){ const head=headPos(), a=(x>0?1:-1)*Math.PI/6, p=view.board.position, o=p.clone().sub(head).applyAxisAngle(THREE.Object3D.DEFAULT_UP,a); p.set(head.x+o.x,p.y,head.z+o.z); view.board.rotation.y+=a; }
-        else turn=(turn+(x>0?3:1))%4; } else if(Math.abs(x)<.3) flick=false;
+        else { const t=pointed(), o=t&&!t.uv&&t.cell&&sim.at(...t.cell); if(o&&!TREES.includes(o.type)) spin(o); else { turn=(turn+(x>0?3:1))%4; notice.say('Next piece turned','Flick at a piece to turn it',1.2); } } } else if(Math.abs(x)<.3) flick=false;
       if(!small&&Math.abs(y)>.5&&Math.abs(y)>Math.abs(x)){surface.center.y=THREE.MathUtils.clamp(surface.center.y-y*.25*dt,.2,1.4); layout();}
     }
     if(g&&small&&s.handedness==='left'){ const x=g.axes[2]||0,y=g.axes[3]||0;
@@ -298,12 +323,14 @@ function frame(time,xrFrame){
   view.cursor.visible&&=controllers.some(c=>c.userData.source);
   for(const e of sim.events){ view.effect(e,sim); sound.play(e.type);
     if(e.type==='banner') notice.say(e.text,e.sub,e.long?12:4);
+    if(e.type==='rain') notice.say('Rain!','Puts out fires and makes everything grow',3);
     if(e.type==='nomana') notice.say('Not enough magic','It refills by itself',1.5);
     if(['thud','collapse','lightning'].includes(e.type)) for(const c of controllers) buzz(c,.35,60); }
   sim.events.length=0;
   // day and night
-  const k=sim.night?1:0; hemi.intensity+=((k?.9:1.8)-hemi.intensity)*dt; sun.intensity+=((k?.45:2)-sun.intensity)*dt;
-  if(!ar||small) scene.background=skyColor.copy(skyAt((sim.time%DAY)/DAY));
+  const k=sim.night?1:0, wet=sim.rain?.55:1; hemi.intensity+=((k?.9:1.8)*wet-hemi.intensity)*dt*2; sun.intensity+=((k?.45:2)*(sim.rain?.25:1)-sun.intensity)*dt*2;
+  if(!ar) scene.background=skyColor.copy(skyAt((sim.time%DAY)/DAY)); else scene.background=null;
+  view.land.offTable(!ar);
   if(small){ dome.material.color.copy(skyColor); dome.position.copy(headPos()); }
   sound.battle((sim.raids||sim.battle?.phase==='fight')&&sim.monsters().length>0);
   if((statusIn-=dt)<=0){statusIn=.5; const b=sim.battle, k=b&&sim.findKeep();
@@ -311,7 +338,6 @@ function frame(time,xrFrame){
       :`👥 ${sim.villagers().length}   🪵 planks ${sim.stock.planks}   🌾 food ${sim.stock.food}   ${sim.night?'🌙 night':'☀ day'}${sim.monsters().length?'   ⚠ monsters!':''}`);}
   if((saveIn-=dt)<=0){saveIn=5; save();}
   renderer.shadowMap.needsUpdate=(++frames%3===0||frames<10);
-  renderer.render(scene,camera);
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);});
 addEventListener('pagehide',save);
@@ -319,5 +345,5 @@ addEventListener('pagehide',save);
 view.load((n,all)=>$('status').textContent=n<all?`Loading ${n} of ${all}…`:'Ready').then(()=>{
   restore(); menu.labels['!raids']=`⚔ Raids: ${sim.raids?'ON':'off'}`; menu.draw(); desktop(); renderer.setAnimationLoop(frame);
   for(const [id,mode] of [['ar','immersive-ar'],['vr','immersive-vr']]){const b=$(id); b.onclick=()=>start(mode).catch(e=>$('status').textContent=e.message); navigator.xr?.isSessionSupported(mode).then(ok=>b.hidden=!ok);}
-  window.game={get sim(){return sim},shrink,command,notice,get small(){return small},view,menu,camera,scene,renderer,controllers,get placing(){return placing},get surface(){return surface},ready:true};
+  window.game={get sim(){return sim},get frames(){return frames},shrink,command,notice,get small(){return small},view,menu,camera,scene,renderer,controllers,get placing(){return placing},get surface(){return surface},ready:true};
 });

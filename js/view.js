@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {M, TEX, scenery, mountain, cloud, boulder} from './models.js';
-import {Scenery} from './landscape.js';
+import {M, TEX, scenery, mountain, cloud, boulder} from './models.js?v=1797442504';
+import {Scenery} from './landscape.js?v=1797442504';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
-import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js';
+import {TREES, VILLAGERS, ANIMALS, MONSTERS} from './sim.js?v=1797442504';
 
 const ACTORS={woodcutter:['worker',.85],builder:['worker',.85],farmer:['hooded_adventurer',.85],guard:['adventurer',.9],knight:['rogue',.95],king:['monarch',1.05],
   troll:['orc_brute',1.8],yeti:['yeti',1.7],goblin:['goblin',.75],skeleton:['skeleton',.95],zombie:['zombie',.95],dragon:['dragon',2.4],wyvern:['wyvern',1.9],
@@ -105,6 +105,20 @@ export class View {
       this.pos(x,y,sim,d.position); d.scale.setScalar(.6+hash(i+99)*.9); d.rotation.y=hash(i+3)*6.28; d.updateMatrix(); this.tufts.setMatrixAt(count++,d.matrix); }
     this.tufts.count=count; this.tufts.visible=this.grass; this.tufts.instanceMatrix.needsUpdate=true;
   }
+  // falling streaks under dark clouds, only above the table
+  storm(sim,dt){
+    if(!this.rainLines){ const n=500, g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*6),3));
+      this.rainLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xaee0ff,transparent:true,opacity:.75})); this.rainLines.frustumCulled=false; this.rainDrops=[...Array(n)].map(()=>[0,-1,0]); this.fx.add(this.rainLines);
+      const c=new THREE.Group(); for(let i=0;i<6;i++){ const m=cloud(i*5+2); m.traverse(o=>{ if(o.isMesh){ o.material=o.material.clone(); o.material.color.setHex(0x59606b); } }); m.position.set((i%3-1)*sim.cols*.25,5.6+(i%2)*.4,((i>>1)%2-.5)*sim.rows*.45); m.scale.setScalar(1.6); c.add(m); } this.rainClouds=c; this.fx.add(c); }
+    if(this.rainLines.parent!==this.fx){ this.fx.add(this.rainLines,this.rainClouds); }
+    const on=sim.rain>0; this.rainLines.visible=this.rainClouds.visible=on||this.rainFade>0; this.rainFade=on?1:Math.max(0,(this.rainFade||0)-dt);
+    if(!this.rainLines.visible) return;
+    const p=this.rainLines.geometry.attributes.position.array;
+    this.rainDrops.forEach((d,i)=>{ d[1]-=dt*12; if(d[1]<0){ if(!on){ d[1]=-1; } else { d[0]=(Math.random()-.5)*sim.cols*.92; d[2]=(Math.random()-.5)*sim.rows*.9; d[1]=5.4*Math.random()+.1; } }
+      const y=d[1]<0?-99:d[1]; p.set([d[0],y,d[2],d[0],y+.35,d[2]],i*6); });
+    this.rainLines.geometry.attributes.position.needsUpdate=true; this.rainClouds.position.x=Math.sin(performance.now()/4000)*.5;
+    if(on&&Math.random()<dt*25) this.burst((Math.random()-.5)*sim.cols,.03,(Math.random()-.5)*sim.rows,0xd6efff,3,.8,.05,.25,6);
+  }
   healthBar(key,x,h,z,frac,width,seen){
     let bar=this.bars.get(key);
     if(!bar){const g=new THREE.Group(), back=new THREE.Mesh(this.barGeo,new THREE.MeshBasicMaterial({color:0x220000,depthTest:false})), fill=new THREE.Mesh(this.barGeo,new THREE.MeshBasicMaterial({color:0x55e05a,depthTest:false}));
@@ -179,7 +193,7 @@ export class View {
     for(const [id,v] of this.live) if(!seen.has(id)){this.actors.remove(v.root); this.live.delete(id);}
     this.syncBattle(sim,dt);
     this.land.update(sim,dt,time);
-    if(sim.rain) for(let i=0;i<4;i++) this.burst((Math.random()-.5)*sim.cols,5,(Math.random()-.5)*sim.rows,0x7ec8ff,1,0,.07,.8,14);
+    this.storm(sim,dt);
     for(let i=this.particles.length-1;i>=0;i--){const q=this.particles[i]; q.life-=dt; if(q.life<=0){this.fx.remove(q.p); this.particles.splice(i,1); continue;} q.v.y-=q.g*dt; q.p.position.addScaledVector(q.v,dt); if(q.g>0&&q.p.position.y<0&&Math.abs(q.p.position.x)<sim.cols/2&&Math.abs(q.p.position.z)<sim.rows/2){q.p.position.y=0; q.v.set(0,0,0);}}
     for(let i=this.falling.length-1;i>=0;i--){const f=this.falling[i]; f.t+=dt; const k=Math.min(1,f.t/1.1); f.o.rotation.set(Math.cos(f.dir)*k*k*1.5,0,Math.sin(f.dir)*k*k*1.5); if(f.t>1.5){this.fx.remove(f.o); this.falling.splice(i,1);}}
   }
