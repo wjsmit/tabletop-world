@@ -40,6 +40,9 @@ Hold more of the three bridge flags than the enemy to drain their army; losing r
 - **Select:** tap a regiment, or drag a box across the table. Grip clears the selection.
 - **Order:** tap the ground to move (they form up), tap an enemy to attack.
 - **Counters:** spearmen stop knights, trolls and charges; knights ride down archers; archers beat slow infantry and are the answer to the dragon. Forests slow units and stop half the arrows.
+- **Flanks:** a regiment hit from the side takes 35% more damage, from behind 70% more (goblins are worse still). Pin with one regiment, strike with another.
+- **Hills:** archers shooting downhill reach further and hit harder; melee fighting uphill is weaker. Lighter grass marks the high ground.
+- **No luck:** combat has no dice. The same orders always give the same result, so the better commander wins.
 - **Charge** (knights) and **Volley** (archers) recover over time. **Zoom** brings you down to the battle line.
 
 ### How it was balanced
@@ -47,3 +50,7 @@ Hold more of the three bridge flags than the enemy to drain their army; losing r
 then five strategies for the enemy general played every strategy for the player side over hundreds of simulated battles.
 The enemy draws its strategy from the Nash equilibrium of that tournament, so no single approach beats it reliably,
 and it rethinks every two minutes. Easy uses its two weakest strategies on purpose; Hard makes it sharper and stronger.
+
+Skill was tested with three simulated commanders: a novice (herds everyone to the nearest flag), an average one (no kiting, focus fire, flanking or terrain)
+and an expert (all of these). With equal skill on both sides the game is even (expert against expert: 50%). The expert beats the novice in every test battle
+and the average commander in nearly all, and the same battle replayed gives the same result.

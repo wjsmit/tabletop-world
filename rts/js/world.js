@@ -2,7 +2,7 @@
 // Everything that never moves is fused into a few meshes so it costs almost nothing to draw.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {M, TEX, scenery, kit, cloud} from '../../js/models.js?v=1797449321';
+import {M, TEX, scenery, kit, cloud} from '../../js/models.js?v=1797488402';
 
 const hash=n=>{ const v=Math.sin(n*127.1+31.7)*43758.5453; return v-Math.floor(v); };
 const darkStone=new THREE.MeshLambertMaterial({map:TEX.stone,color:0x6b6270}), redRoof=new THREE.MeshLambertMaterial({map:TEX.roof_red}), blueRoof=new THREE.MeshLambertMaterial({map:TEX.roof_blue});
@@ -48,11 +48,19 @@ function stoneBridge(w){
 
 export class World {
   constructor(board){ this.board=board; this.group=new THREE.Group(); board.add(this.group); this.flags=[]; this.waterTex=TEX.water; }
-  pos(x,y,b,out=new THREE.Vector3()){ return out.set(x-b.cols/2+.5,0,y-b.rows/2+.5); }
+  pos(x,y,b,out=new THREE.Vector3()){ return out.set(x-b.cols/2+.5,b.heightAt?b.heightAt(x,y):0,y-b.rows/2+.5); }
   build(b){
     this.group.clear(); this.flags=[]; const C=b.cols,R=b.rows, statics=[];
     TEX.grass.repeat.set(C/4,R/4);
-    const soil=M.soil, slab=new THREE.Mesh(new THREE.BoxGeometry(C,.3,R),[soil,soil,M.grass,soil,soil,soil]); slab.position.y=-.15; slab.receiveShadow=true; this.group.add(slab);
+    const soil=M.soil, slab=new THREE.Mesh(new THREE.BoxGeometry(C,.3,R),soil); slab.position.y=-.151; slab.receiveShadow=true; this.group.add(slab);
+    // the grass follows the hills
+    const land=new THREE.PlaneGeometry(C,R,C*3,R*3).rotateX(-Math.PI/2), lp=land.attributes.position;
+    for(let i=0;i<lp.count;i++) lp.setY(i,b.heightAt(lp.getX(i)+C/2-.5,lp.getZ(i)+R/2-.5));
+    // lighter on the crests, darker in the hollows, so the high ground stands out
+    const col=new Float32Array(lp.count*3), low=new THREE.Color(0x6f9450), high=new THREE.Color(0xffefb0), c=new THREE.Color();
+    for(let i=0;i<lp.count;i++){ const t=Math.min(1,lp.getY(i)/1.1); c.copy(low).lerp(high,t).multiplyScalar(.82+.18*(1-t)+t*.18); col.set([c.r+.12*(1-t),c.g+.12*(1-t),c.b],i*3); }
+    land.setAttribute('color',new THREE.BufferAttribute(col,3));
+    land.computeVertexNormals(); const ground=new THREE.Mesh(land,new THREE.MeshLambertMaterial({map:TEX.grass,vertexColors:true})); ground.receiveShadow=true; this.group.add(ground);
     for(const [w,d,x,z] of [[C+.4,.2,0,-R/2-.1],[C+.4,.2,0,R/2+.1],[.2,R,-C/2-.1,0],[.2,R,C/2+.1,0]]){ const e=new THREE.Mesh(new THREE.BoxGeometry(w,.4,d),M.plank); e.position.set(x,-.13,z); e.receiveShadow=true; this.group.add(e); }
     // river: sunk a little below the grass with sandy banks
     const tile=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), water=[], banks=[];
@@ -77,7 +85,7 @@ export class World {
     const road=new THREE.MeshLambertMaterial({map:TEX.sand,color:0xd8c29a}), roadGeo=[];
     for(const b0 of b.bases) for(const f of b.flags){ const n=24; for(let s=0;s<=n;s++){ const t=s/n, bend=Math.sin(t*Math.PI)*(f.x-b0.x)*.12;
         const x=b0.x+(f.x-b0.x)*t+bend*.3, y=b0.y+(f.y-b0.y+(b0.y>f.y?1.3:-1.3))*t; const cx=Math.round(x), cy=Math.round(y); if(!b.inside(cx,cy)||b.water[cy*C+cx]||b.forest[cy*C+cx]) continue;
-        const g=new THREE.CircleGeometry(.3,8).rotateX(-Math.PI/2).translate(x-C/2+.5,.006+s*.00001,y-R/2+.5); roadGeo.push(g); } }
+        const g=new THREE.CircleGeometry(.3,8).rotateX(-Math.PI/2).translate(x-C/2+.5,b.heightAt(x,y)+.012+s*.00001,y-R/2+.5); roadGeo.push(g); } }
     if(roadGeo.length){ const rm=new THREE.Mesh(mergeGeometries(roadGeo),road); rm.receiveShadow=true; this.group.add(rm); }
     // farm fields beside each castle
     for(const [side,b0] of b.bases.entries()) for(const dx of [-8.5,-6.5,6.5,8.5]){ const x=Math.round(b0.x+dx), y=Math.round(b0.y+(side?-.5:.5)); if(!b.inside(x,y)) continue; const f=scenery({type:'farm'},x); this.pos(x,y,b,f.position); f.scale.setScalar(.95); statics.push(f); }
@@ -90,7 +98,7 @@ export class World {
     this.castles[0].position.set(0,0,R/2-1.4); this.castles[1].position.set(0,0,-R/2+1.4); this.castles[1].rotation.y=0;
     for(const c of this.castles){ c.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } }); this.group.add(c); }
     // capture flags with a ring that fills as the flag is taken
-    for(const f of b.flags){ const g=new THREE.Group(); this.pos(f.x,f.y,b,g.position); g.position.y=.18;
+    for(const f of b.flags){ const g=new THREE.Group(); this.pos(f.x,f.y,b,g.position); g.position.y+=.18;
       const pole=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,1.5,6),M.darkwood); pole.position.y=.75; g.add(pole);
       const top=new THREE.Mesh(new THREE.IcosahedronGeometry(.06,1),M.gold); top.position.y=1.52; g.add(top);
       const clothGeo=new THREE.PlaneGeometry(.55,.36,8,3); clothGeo.translate(.275,0,0);

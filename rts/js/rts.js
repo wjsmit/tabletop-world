@@ -3,11 +3,11 @@
 // Each unit is a regiment: men soldiers sharing one pool of health. Fewer men means less damage.
 export const KINDS={
   spearmen:{side:0,cost:10,men:12,each:8,dmg:12,range:1.4,cool:1,speed:1.5,sight:5,size:.62,label:'Spearmen'},
-  knights:{side:0,cost:13,men:6,each:17,dmg:16,range:1.4,cool:1.1,speed:2.7,sight:5,size:.62,cavalry:true,label:'Knights'},
-  archers:{side:0,cost:10,men:10,each:5,dmg:8,range:7,cool:1.5,speed:1.5,sight:7.5,size:.6,ranged:true,label:'Archers'},
+  knights:{side:0,cost:13,men:6,each:15,dmg:16,range:1.4,cool:1.1,speed:2.7,sight:5,size:.62,cavalry:true,label:'Knights'},
+  archers:{side:0,cost:10,men:10,each:5,dmg:7,range:10,cool:1.5,speed:1.5,sight:10.5,size:.6,ranged:true,label:'Archers'},
   goblins:{side:1,cost:8,men:14,each:5,dmg:11,range:1.4,cool:.8,speed:2.1,sight:5,size:.62,label:'Goblins'},
   orcs:{side:1,cost:13,men:6,each:22,dmg:17,range:1.4,cool:1.4,speed:1.3,sight:5,size:.66,splash:true,label:'Orc brutes'},
-  skeletons:{side:1,cost:10,men:10,each:5,dmg:8,range:7,cool:1.5,speed:1.4,sight:7.5,size:.6,ranged:true,label:'Skeleton archers'},
+  skeletons:{side:1,cost:10,men:10,each:5,dmg:7,range:10,cool:1.5,speed:1.4,sight:10.5,size:.6,ranged:true,label:'Skeleton archers'},
   troll:{side:1,cost:20,men:1,each:220,dmg:26,range:1.6,cool:1.8,speed:1.1,sight:5,size:.8,splash:true,giant:true,label:'Troll'},
   dragon:{side:1,cost:26,men:1,each:190,dmg:28,range:3.5,cool:2.2,speed:2.4,sight:8,size:.9,fire:true,fly:true,giant:true,label:'Dragon'}
 };
@@ -23,7 +23,7 @@ export const PLANS={
 };
 // the mixes the enemy general draws its strategy from, found by playing every strategy against every other
 // (Nash equilibrium of the tournament); easy uses the two weakest strategies on purpose
-export const ENEMY_MIX=[{center:.6,turtle:.4},{balanced:.55,flank:.45},{balanced:.55,flank:.45}];
+export const ENEMY_MIX=[{turtle:.6,balanced:.4},{center:.5,flank:.5},{center:.5,flank:.5}];
 export const DIFFICULTY=['Easy','Normal','Hard'];
 const SQUADS=[[['spearmen',1],['archers',1]],[['knights',1],['spearmen',1]],[['archers',1],['spearmen',1]]];
 const ENEMY_SQUADS=[[['goblins',2]],[['orcs',1],['skeletons',1]],[['dragon',1]],[['goblins',1],['troll',1]],[['orcs',1],['goblins',1]]];
@@ -32,7 +32,7 @@ const D8=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.41],[-1,1,1.41],[1,-1,1.41],[
 
 export class Battle {
   constructor(cols=32,rows=20,rand=Math.random,level=1){
-    this.plans=['balanced','balanced']; this.replanIn=0;
+    this.plans=['balanced','balanced']; this.replanIn=0; this.skill=[2,[1,2,2][level]??2];
     Object.assign(this,{cols,rows,rand,level,units:[],shots:[],events:[],nextId:1,time:0,tickets:[START_TICKETS,START_TICKETS],reinforceIn:REINFORCE,over:null,aiIn:0,drainIn:3,squad:[0,0]});
     const n=cols*rows; this.water=new Uint8Array(n); this.bridge=new Uint8Array(n); this.forest=new Uint8Array(n); this.rock=new Uint8Array(n);
     this.makeMap();
@@ -42,6 +42,10 @@ export class Battle {
   idx(x,y){ return y*this.cols+x; }
   cell(x,y){ return [Math.round(x),Math.round(y)]; }
   walkable(x,y){ if(!this.inside(x,y)) return false; const i=this.idx(x,y); return !this.rock[i]&&(!this.water[i]||this.bridge[i]); }
+  // ground height between cell centres
+  heightAt(x,y){ const C=this.cols,R=this.rows; x=Math.max(0,Math.min(C-1,x)); y=Math.max(0,Math.min(R-1,y)); const x0=Math.floor(x),y0=Math.floor(y),x1=Math.min(C-1,x0+1),y1=Math.min(R-1,y0+1),fx=x-x0,fy=y-y0, H=this.height;
+    if(!H) return 0; return (H[y0*C+x0]*(1-fx)+H[y0*C+x1]*fx)*(1-fy)+(H[y1*C+x0]*(1-fx)+H[y1*C+x1]*fx)*fy; }
+  rise(u,t){ return this.heightAt(u.x,u.y)-this.heightAt(t.x,t.y); }
   inForest(u){ const [x,y]=this.cell(u.x,u.y); return this.inside(x,y)&&!!this.forest[this.idx(x,y)]; }
 
   // the same map seen from either side: whatever is placed is copied to the opposite point
@@ -67,11 +71,20 @@ export class Battle {
     }
     for(let k=0;k<Math.round(C*R/70);k++){ const x=Math.floor(r()*C),y=Math.floor(r()*R/2); if(this.inside(x,y)&&freeHalf(x,y)&&!this.forest[this.idx(x,y)]&&Math.abs(x-C/2)>2){ this.rock[this.idx(x,y)]=1; this.rock[this.idx(...mirror(x,y))]=1; } }
     this.bases=[{x:(C-1)/2,y:R-2.9},{x:(C-1)/2,y:1.9}];
+    // gentle hills, mirrored like everything else, flat by the river and around the camps
+    this.height=new Float32Array(C*R);
+    const bumps=[]; for(let k=0;k<5;k++){ const cx=3+r()*(C-6), cy=2.5+r()*(R/2-5); bumps.push([cx,cy,2.4+r()*2.6,.6+r()*.6]); bumps.push([C-1-cx,R-1-cy,...bumps[bumps.length-1].slice(2)]); }
+    const river=[]; for(let y=0;y<R;y++) for(let x=0;x<C;x++) if(this.water[this.idx(x,y)]) river.push([x,y]);
+    const smooth=(a,b,v)=>{ const t=Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); };
+    for(let y=0;y<R;y++) for(let x=0;x<C;x++){ let h=0; for(const [cx,cy,rad,top] of bumps){ const d=Math.hypot(x-cx,y-cy)/rad; h+=top*Math.exp(-d*d*1.6); }
+      const dr=Math.min(...river.map(([rx,ry])=>Math.hypot(rx-x,ry-y))), db=Math.min(...this.bases.map(b=>Math.hypot(b.x-x,(b.y-y)*1.4)));
+      const de=Math.min(x,y,C-1-x,R-1-y);
+      this.height[this.idx(x,y)]=Math.min(1.3,h)*smooth(1.2,4.5,dr)*smooth(3,6,db)*smooth(0,2.5,de); }
     for(const b of this.bases) for(let dx=-3;dx<=3;dx++) for(let dy=-2;dy<=2;dy++){ const x=Math.round(b.x+dx),y=Math.round(b.y+dy); if(this.inside(x,y)){ const i=this.idx(x,y); this.forest[i]=this.rock[i]=0; } }
   }
 
   spawn(kind,x,y){
-    const k=KINDS[kind], u={id:this.nextId++,kind,side:k.side,x,y,hp:k.hp,max:k.hp,men:k.men,cool:this.rand()*.5,path:[],order:null,target:null,state:'idle',heading:k.side?0:Math.PI,hold:false,charge:0,chargeCool:0,volleyCool:0,repath:0};
+    const k=KINDS[kind], u={id:this.nextId++,kind,side:k.side,x,y,hp:k.hp,max:k.hp,men:k.men,cool:.3,path:[],order:null,target:null,state:'idle',heading:k.side?0:Math.PI,hold:false,charge:0,chargeCool:0,volleyCool:0,repath:0};
     this.units.push(u); this.emit('spawn',{x,y,side:u.side}); return u;
   }
   squadAt(side,list){
@@ -139,8 +152,8 @@ export class Battle {
   volley(ids,x,y){
     let n=0;
     for(const id of ids){ const u=this.byId(id); if(!u||!KINDS[u.kind].ranged||u.volleyCool>0) continue;
-      if(Math.hypot(u.x-x,u.y-y)>11) continue; u.volleyCool=VOLLEY_COOL; n++; this.face(u,x,y);
-      for(let k=0;k<3;k++){ const ax=x+(this.rand()-.5)*2.4, ay=y+(this.rand()-.5)*2.4; this.shots.push({from:u.id,side:u.side,x:u.x,y:u.y,tx:ax,ty:ay,t:0,dur:.9+k*.12,area:1.4,dmg:8*menLeft(u)/KINDS[u.kind].men}); this.emit('arrow',{x:u.x,y:u.y,tx:ax,ty:ay,dur:.9+k*.12,volley:true,n:menLeft(u),from:u.id}); } }
+      if(Math.hypot(u.x-x,u.y-y)>13) continue; u.volleyCool=VOLLEY_COOL; n++; this.face(u,x,y);
+      for(let k=0;k<3;k++){ const ax=x+[-.9,.9,0][k], ay=y+[.5,.5,-.8][k]; this.shots.push({from:u.id,side:u.side,x:u.x,y:u.y,tx:ax,ty:ay,t:0,dur:.9+k*.12,area:1.4,dmg:8*menLeft(u)/KINDS[u.kind].men}); this.emit('arrow',{x:u.x,y:u.y,tx:ax,ty:ay,dur:.9+k*.12,volley:true,n:menLeft(u),from:u.id}); } }
     return n;
   }
 
@@ -163,22 +176,29 @@ export class Battle {
     if(a.cavalry&&b.ranged) m*=1.8;
     if(u.kind==='goblins'&&b.ranged) m*=1.5;
     if(u.kind==='orcs'&&!b.ranged&&!b.giant) m*=1.1;
-    if(a.ranged&&b.fly) m*=2.6;
-    if(a.ranged&&!b.ranged&&!b.cavalry&&!b.fly&&b.speed<1.6) m*=1.5;   // slow foot soldiers are easy to hit
+    if(a.ranged&&b.fly) m*=3.4;
+    if(a.ranged&&!b.ranged&&!b.cavalry&&!b.fly&&b.speed<1.6) m*=1.3;   // slow foot soldiers are easy to hit
     if(!a.ranged&&!a.fire&&b.fly) m*=.25;      // swords barely reach a dragon
     if(a.giant&&!b.giant) m*=1.15;
     if(a.ranged&&this.dist(u,t)<1.6) m*=.5;     // archers are poor in a brawl
+    const up=this.rise(u,t);
+    if(a.ranged) m*=1+Math.max(-.3,Math.min(.4,up*.5));          // shooting down a hill hits harder
+    else if(!b.fly) m*=1+Math.max(-.35,Math.min(.25,up*.45));    // fighting uphill is hard
+    // a regiment hit from the side or the back cannot defend itself
+    if(!a.ranged&&!b.giant){ const ang=Math.atan2(u.x-t.x,u.y-t.y)-t.heading, off=Math.abs(Math.atan2(Math.sin(ang),Math.cos(ang)));
+      const sneak=u.kind==='goblins'?1.25:1;   // goblins are at their worst, and best, behind you
+      if(off>2.2) m*=1.7*sneak; else if(off>1.15) m*=1.35*sneak; }
     return m;
   }
   // how far a regiment can strike, counting the width of both formations
-  reach(u,t){ return KINDS[u.kind].range+(KINDS[u.kind].ranged?0:KINDS[u.kind].size+KINDS[t.kind].size-1.05); }
-  power(u){ const k=KINDS[u.kind]; return k.dmg*Math.pow(Math.max(.15,u.hp/u.max),.6)*(u.side===1?[.85,1,1.08][this.level]:1); }
+  reach(u,t){ const k=KINDS[u.kind]; return k.range+(k.ranged?Math.max(-1,Math.min(2,this.rise(u,t)*2.5)):k.size+KINDS[t.kind].size-1.05); }
+  power(u){ const k=KINDS[u.kind]; return k.dmg*Math.pow(Math.max(.15,u.hp/u.max),.6)*(u.side===1?[.75,1,1.08][this.level]:1); }
   pickPlan(){ const mix=ENEMY_MIX[this.level]; let r=this.rand(); for(const [p,w] of Object.entries(mix)){ if((r-=w)<=0) return p; } return Object.keys(mix)[0]; }
   strike(u,t){
     const k=KINDS[u.kind]; this.face(u,t.x,t.y);
     if(k.ranged){ const d=this.dist(u,t), dur=.25+d*.07; this.shots.push({from:u.id,side:u.side,target:t.id,x:u.x,y:u.y,tx:t.x,ty:t.y,t:0,dur,dmg:this.power(u)*this.bonus(u,t)}); this.emit('arrow',{x:u.x,y:u.y,tx:t.x,ty:t.y,dur,n:menLeft(u),from:u.id}); return; }
     if(k.fire){ this.emit('fire',{x:u.x,y:u.y,tx:t.x,ty:t.y,from:u.id}); for(const o of this.units) if(!o.dead&&o.side!==u.side&&this.dist(o,t)<1.5) this.damage(o,this.power(u)*(o===t?1:.6)*(KINDS[o.kind].fly?.3:1),u); return; }
-    let dmg=this.power(u)*this.bonus(u,t)*(.85+this.rand()*.3);
+    let dmg=this.power(u)*this.bonus(u,t);
     if(k.cavalry&&u.charge>0){ u.charge=0;
       // spearmen brace: a charge into pikes hurts the riders instead
       if(t.kind==='spearmen'&&menLeft(t)>3){ this.damage(u,this.power(t)*1.2,t); this.emit('impact',{x:t.x,y:t.y,braced:true}); }
@@ -190,10 +210,11 @@ export class Battle {
     for(let i=this.shots.length-1;i>=0;i--){ const s=this.shots[i]; s.t+=dt; if(s.t<s.dur) continue; this.shots.splice(i,1);
       const from=this.units.find(u=>u.id===s.from);
       if(s.area){ for(const o of this.units) if(!o.dead&&o.side!==s.side&&Math.hypot(o.x-s.tx,o.y-s.ty)<s.area) this.damage(o,s.dmg*(this.inForest(o)?.5:1),from); this.emit('thunk',{x:s.tx,y:s.ty}); continue; }
-      const t=this.byId(s.target); if(!t||KINDS[t.kind].fly&&this.rand()<.3){ this.emit('thunk',{x:s.tx,y:s.ty}); continue; }
+      const t=this.byId(s.target); if(!t){ this.emit('thunk',{x:s.tx,y:s.ty}); continue; }
       // trees catch half the arrows
-      if(this.inForest(t)&&this.rand()<.5){ this.emit('thunk',{x:t.x,y:t.y,tree:true}); continue; }
-      this.damage(t,s.dmg*(.85+this.rand()*.3),from);
+      // trees soak up half of every volley; a flying target is hard to hit
+      if(this.inForest(t)) this.emit('thunk',{x:t.x,y:t.y,tree:true});
+      this.damage(t,s.dmg*(this.inForest(t)?.5:1)*(KINDS[t.kind].fly?.7:1),from);
     }
   }
 
@@ -267,8 +288,18 @@ export class Battle {
   // ---- the general: plays either side with one of several strategies ----
   // home: own base; ahead: which way is forward (enemy side is up for side 0)
   strength(list){ return list.reduce((s,u)=>s+this.power(u)*Math.sqrt(u.hp)*(KINDS[u.kind].ranged?.8:1),0); }
+  // the clumsiest commander: send everybody to the nearest flag it does not hold, fight whatever is there
+  novice(side){ const mine=this.alive(side); if(!mine.length) return; const c=mine.reduce((p,u)=>[p[0]+u.x/mine.length,p[1]+u.y/mine.length],[0,0]);
+    const goal=this.flags.filter(f=>f.owner!==side).sort((a,b)=>Math.hypot(a.x-c[0],a.y-c[1])-Math.hypot(b.x-c[0],b.y-c[1]))[0]||this.flags[1];
+    for(const u of mine){ if(u.target&&this.byId(u.target)) continue; if(u.path.length&&u.goal===goal.id) continue; u.goal=goal.id; u.order=null; u.path=this.findPath(u,goal.x,goal.y); } }
+  // a good place to stand near a spot: higher ground for archers, without wandering far
+  vantage(u,x,y){ const k=KINDS[u.kind], w=k.ranged?1.2:.35; let best=[x,y],bs=-1e9;
+    for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1.5,1.5],[-1.5,1.5],[1.5,-1.5],[-1.5,-1.5],[2,0],[-2,0]]){ const px=x+dx,py=y+dy; if(!this.walkable(...this.cell(px,py))) continue;
+      const sc=this.heightAt(px,py)*w-Math.hypot(dx,dy)*.08+(this.inForest({x:px,y:py})&&k.ranged?-.3:0); if(sc>bs){ bs=sc; best=[px,py]; } } return best; }
   ai(side){
-    const plan=PLANS[this.plans?.[side]||'balanced'], mine=this.alive(side), foes=this.alive(1-side), home=this.bases[side], fwd=side?1:-1;
+    const skill=this.skill[side];
+    if(skill<=0) return this.novice(side);
+    const base=PLANS[this.plans?.[side]||'balanced'], plan=skill>=2?base:{...base,kite:false,focus:0,retreat:0,reach:1}, mine=this.alive(side), foes=this.alive(1-side), home=this.bases[side], fwd=side?1:-1;
     if(!mine.length) return;
     const near=(p,list,r)=>list.filter(u=>Math.hypot(u.x-p.x,u.y-p.y)<r);
     // which flags matter: unowned or enemy flags to take, own flags under threat to defend
@@ -292,6 +323,11 @@ export class Battle {
         const focus=mine.filter(m=>m.target===e.id).length;
         const s=this.bonus(u,e)*2+(1-e.hp/e.max)*1.5+focus*plan.focus-d*.25-(this.bonus(e,u)>1.3?1.2:0);
         if(s>bs){ bs=s; best=e; } }
+      if(best&&skill>=2&&!k.ranged&&!KINDS[best.kind].giant&&!KINDS[best.kind].fly){
+        const busy=best.state==='fight'&&best.target&&this.byId(best.target)?.side===side&&best.target!==u.id;
+        if(busy&&this.dist(u,best)>this.reach(u,best)+.3){ const bx=best.x-Math.sin(best.heading)*1.3, by=best.y-Math.cos(best.heading)*1.3;
+          if(this.walkable(...this.cell(bx,by))&&Math.hypot(u.x-bx,u.y-by)>.6){ if(u.flank!==best.id||!u.path.length){ u.flank=best.id; u.target=null; u.order={type:'move',x:bx,y:by}; u.path=this.findPath(u,bx,by); } continue; } }
+        if(u.flank===best.id){ u.flank=null; u.order={type:'attack',id:best.id}; u.target=best.id; continue; } }
       if(best){ const local=this.strength(near(best,mine,4)), enemy=this.strength(near(best,foes,4));
         if(local*plan.aggression>=enemy*.8||this.dist(u,best)<k.range+.5){ if(u.target!==best.id){ u.order={type:'attack',id:best.id}; u.target=best.id; u.repath=0; } continue; } }
       // otherwise go where the plan wants, in strength
@@ -304,12 +340,14 @@ export class Battle {
       want.set(goal.id,want.get(goal.id)+1);
       // stage behind the flag until enough friends have arrived
       const ready=this.strength(near(goal,mine,4))>=this.strength(near(goal,foes,5))*plan.wait;
-      const back=(k.ranged?2.6:.6)+(ready?0:2.5), x=goal.x+((u.id*37)%7-3)*.45, y=goal.y-fwd*back+((u.id*13)%3-1)*.4;
+      const back=(k.ranged?3.4:.6)+(ready?0:2.5); let x=goal.x+((u.id*37)%7-3)*.45, y=goal.y-fwd*back+((u.id*13)%3-1)*.4;
+      if(skill>=2) [x,y]=this.vantage(u,x,y);
       if(u.order?.type==='move'&&Math.hypot(u.order.x-x,u.order.y-y)<1.8&&u.path.length) continue;
       if(Math.hypot(u.x-x,u.y-y)<1.2) continue;
       u.target=null; u.order=null; u.path=this.findPath(u,x,y); u.state='walk';
       // knights charge when they are about to hit
     }
+    if(skill<2) return;
     for(const u of mine) if(KINDS[u.kind].cavalry&&u.chargeCool<=0){ const t=u.target&&this.byId(u.target); if(t&&this.dist(u,t)<3&&t.kind!=='spearmen') this.charge([u.id]); }
     for(const u of mine) if(KINDS[u.kind].ranged&&u.volleyCool<=0){ const g=foes.filter(e=>this.dist(u,e)<10&&!KINDS[e.kind].fly); if(g.length>=2){ const c=g.reduce((p,e)=>[p[0]+e.x/g.length,p[1]+e.y/g.length],[0,0]); this.volley([u.id],...c); } }
   }

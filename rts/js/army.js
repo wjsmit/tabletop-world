@@ -5,8 +5,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
-import {KINDS} from './rts.js?v=1797449321';
-import {M} from '../../js/models.js?v=1797449321';
+import {KINDS} from './rts.js?v=1797488402';
+import {M} from '../../js/models.js?v=1797488402';
 
 const lam=c=>new THREE.MeshLambertMaterial({color:c});
 const C={blue:lam(0x2f5fb8),blueDark:lam(0x1f3f80),red:lam(0xa02a24),redDark:lam(0x5a1512),skin:lam(0xf0c8a0),goblin:lam(0x86c040),orc:lam(0x5d8a3a),bone:lam(0xe9e3cf),
@@ -91,7 +91,8 @@ export class Army {
         this.templates[kind]={scene:g.scene,clips:g.animations,k,off:new THREE.Vector3(-c.x*k,-b.min.y*k,-c.z*k)}; }catch(e){ console.warn('giant',kind,e); }
     }
   }
-  pos(x,y,sim,out=new THREE.Vector3()){ return out.set(x-sim.cols/2+.5,0,y-sim.rows/2+.5); }
+  pos(x,y,sim,out=new THREE.Vector3()){ return out.set(x-sim.cols/2+.5,sim.heightAt?sim.heightAt(x,y):0,y-sim.rows/2+.5); }
+  ground(sim,px,pz){ return sim.heightAt?sim.heightAt(px+sim.cols/2-.5,pz+sim.rows/2-.5):0; }
 
   // a regiment's soldiers stand in ranks around its centre, facing where it is going
   slots(n,kind){
@@ -122,16 +123,16 @@ export class Army {
     const seen=new Set(), lists={}; for(const k in this.kinds) lists[k]=[];
     for(const u of sim.units){
       const k=KINDS[u.kind];
-      if(k.giant){ seen.add(u.id); const g=this.giant(u); if(!g) continue; this.pos(u.x,u.y,sim,g.root.position); g.root.position.y=k.fly?1.15+Math.sin(time*2+u.id)*.08:0;
+      if(k.giant){ seen.add(u.id); const g=this.giant(u); if(!g) continue; this.pos(u.x,u.y,sim,g.root.position); g.root.position.y=(k.fly?1.15+Math.sin(time*2+u.id)*.08:0)+this.ground(sim,g.root.position.x,g.root.position.z);
         let d=u.heading-g.root.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); g.root.rotation.y+=d*Math.min(1,dt*6);
         this.play(g,u.dead?'die':u.state==='fight'?'fight':u.state==='walk'?'walk':'idle'); g.mixer.update(dt);
-        if(u.dead&&k.fly) g.root.position.y=Math.max(0,g.root.position.y-(2.2-u.removeIn)*.6);
+        if(u.dead&&k.fly) g.root.position.y=Math.max(this.ground(sim,g.root.position.x,g.root.position.z),g.root.position.y-(2.2-u.removeIn)*.6);
         continue; }
       if(u.dead&&!this.regs.has(u.id)) continue;
       seen.add(u.id); const r=this.reg(u,sim), live=r.soldiers;
       // soldiers fall as the regiment loses men; the front rank goes first
       const want=u.dead?0:u.men;
-      while(live.length>want){ const s=live.splice(Math.floor(Math.random()*Math.min(live.length,4)),1)[0]; this.corpses.push({kind:r.kind,x:s.x,z:s.z,h:s.h,t:0,side:Math.random()<.5?1:-1}); }
+      while(live.length>want){ const s=live.splice(Math.floor(Math.random()*Math.min(live.length,4)),1)[0]; this.corpses.push({kind:r.kind,x:s.x,z:s.z,y:this.ground(sim,s.x,s.z),h:s.h,t:0,side:Math.random()<.5?1:-1}); }
       const c=this.pos(u.x,u.y,sim), h=u.heading, fx=Math.sin(h), fz=Math.cos(h), slots=this.slots(live.length,r.kind), moving=u.state==='walk', fighting=u.state==='fight';
       const sp=KINDS[u.kind].speed;
       live.forEach((s,i)=>{
@@ -142,15 +143,15 @@ export class Army {
         if(dist>.001){ s.x+=dx/dist*step; s.z+=dz/dist*step; }
         const walking=moving||dist>.03; s.phase+=dt*(walking?sp*9:0);
         let dh=h-s.h; dh=Math.atan2(Math.sin(dh),Math.cos(dh)); s.h+=dh*Math.min(1,dt*8);
-        lists[r.kind].push({x:s.x,z:s.z,h:s.h,walk:walking?Math.sin(s.phase):0,fight:fighting?Math.sin(time*7+s.lunge):null,bob:walking?Math.abs(Math.cos(s.phase))*.012:0,fall:0});
+        lists[r.kind].push({x:s.x,z:s.z,y:this.ground(sim,s.x,s.z),h:s.h,walk:walking?Math.sin(s.phase):0,fight:fighting?Math.sin(time*7+s.lunge):null,bob:walking?Math.abs(Math.cos(s.phase))*.012:0,fall:0});
       });
       if(u.dead&&!live.length) this.regs.delete(u.id);
     }
-    for(const [id,r] of this.regs) if(!seen.has(id)){ for(const s of r.soldiers) this.corpses.push({kind:r.kind,x:s.x,z:s.z,h:s.h,t:0,side:1}); this.regs.delete(id); }
+    for(const [id,r] of this.regs) if(!seen.has(id)){ for(const s of r.soldiers) this.corpses.push({kind:r.kind,x:s.x,z:s.z,y:this.ground(sim,s.x,s.z),h:s.h,t:0,side:1}); this.regs.delete(id); }
     for(const [id,g] of this.giants) if(!sim.units.some(u=>u.id===id)){ this.group.remove(g.root); this.giants.delete(id); }
     // the fallen lie on the field for a while, then sink away
     for(let i=this.corpses.length-1;i>=0;i--){ const c=this.corpses[i]; c.t+=dt; if(c.t>40||this.corpses.length-i>260){ this.corpses.splice(i,1); continue; }
-      lists[c.kind].push({x:c.x,z:c.z,h:c.h,walk:0,fight:null,bob:c.t>38?-(c.t-38)*.05:0,fall:Math.min(1,c.t*2.5)*c.side}); }
+      lists[c.kind].push({x:c.x,z:c.z,y:c.y||0,h:c.h,walk:0,fight:null,bob:c.t>38?-(c.t-38)*.05:0,fall:Math.min(1,c.t*2.5)*c.side}); }
     for(const [kind,list] of Object.entries(lists)) this.draw(kind,list);
   }
   draw(kind,list){
@@ -158,7 +159,7 @@ export class Army {
     for(const part of K.parts){
       const mesh=part.mesh, piv=part.pivot&&PIVOTS[part.pivot];
       for(let i=0;i<n;i++){ const o=list[i];
-        e.set(0,o.h,o.fall*Math.PI/2*.98,'YXZ'); q.setFromEuler(e); v.set(o.x,o.bob+(o.fall?Math.abs(o.fall)*.03:0),o.z); m.compose(v,q,s);
+        e.set(0,o.h,o.fall*Math.PI/2*.98,'YXZ'); q.setFromEuler(e); v.set(o.x,(o.y||0)+o.bob+(o.fall?Math.abs(o.fall)*.03:0),o.z); m.compose(v,q,s);
         if(piv){ let a=0;
           if(part.pivot==='legL'||part.pivot==='hFL'||part.pivot==='hBR') a=o.walk*.7;
           else if(part.pivot==='legR'||part.pivot==='hFR'||part.pivot==='hBL') a=-o.walk*.7;

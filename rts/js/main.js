@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
-import {Battle, KINDS, DIFFICULTY, menLeft} from './rts.js?v=1797449321';
-import {Army} from './army.js?v=1797449321';
-import {World} from './world.js?v=1797449321';
-import {fromCorners, fromPlane} from '../../js/placement.js?v=1797449321';
-import {Sound} from '../../js/audio.js?v=1797449321';
+import {Battle, KINDS, DIFFICULTY, menLeft} from './rts.js?v=1797488402';
+import {Army} from './army.js?v=1797488402';
+import {World} from './world.js?v=1797488402';
+import {fromCorners, fromPlane} from '../../js/placement.js?v=1797488402';
+import {Sound} from '../../js/audio.js?v=1797488402';
 
 // Some headsets throw when room surfaces are read without permission; three.js reads them every frame.
 if(globalThis.XRFrame){ const d=Object.getOwnPropertyDescriptor(XRFrame.prototype,'detectedPlanes');
@@ -42,11 +42,11 @@ function shootArrows(e){
 const arrowAt=(r,t,out)=>out.lerpVectors(r.a,r.b,t).setY(r.a.y+(r.b.y-r.a.y)*t+4*r.h*t*(1-t));
 function updateFx(dt){
   let n=0;
-  for(let i=P.length-1;i>=0;i--){ const q=P[i]; q.life-=dt; if(q.life<=0){ P.splice(i,1); continue; } q.v.y-=q.grav*dt; q.p.addScaledVector(q.v,dt); if(q.grav>0&&q.p.y<0){ q.p.y=0; q.v.multiplyScalar(.3); } }
+  for(let i=P.length-1;i>=0;i--){ const q=P[i]; q.life-=dt; if(q.life<=0){ P.splice(i,1); continue; } q.v.y-=q.grav*dt; q.p.addScaledVector(q.v,dt); if(q.grav>0){ const g=battle.heightAt(q.p.x+COLS/2-.5,q.p.z+ROWS/2-.5); if(q.p.y<g){ q.p.y=g; q.v.multiplyScalar(.3); } } }
   for(const q of P){ const s=q.size*Math.min(1,q.life/q.max*2); tmpS.setScalar(s); tmpM.compose(q.p,tmpQ.identity(),tmpS); parts.setMatrixAt(n,tmpM); parts.setColorAt(n,q.c); n++; }
   parts.count=n; parts.instanceMatrix.needsUpdate=true; if(parts.instanceColor) parts.instanceColor.needsUpdate=true;
   n=0;
-  for(let i=A.length-1;i>=0;i--){ const r=A[i]; r.t+=dt/r.dur; if(r.t>=1){ A.splice(i,1); if(Math.random()<.4) burst(r.b.x,.03,r.b.z,0x9b7b55,2,.6,.03,.3); continue; } }
+  for(let i=A.length-1;i>=0;i--){ const r=A[i]; r.t+=dt/r.dur; if(r.t>=1){ A.splice(i,1); if(Math.random()<.4) burst(r.b.x,r.b.y,r.b.z,0x9b7b55,2,.6,.03,.3); continue; } }
   for(const r of A){ if(r.t<0) continue; arrowAt(r,r.t,tmpV); arrowAt(r,Math.min(1,r.t+.02),tmpW); tmpW.sub(tmpV).normalize(); tmpQ.setFromUnitVectors(FWD,tmpW); tmpS.setScalar(1); tmpM.compose(tmpV,tmpQ,tmpS); arrows.setMatrixAt(n++,tmpM); }
   arrows.count=n; arrows.instanceMatrix.needsUpdate=true;
 }
@@ -74,7 +74,7 @@ function updateMarks(time,cam){
   const seen=new Set(), invBoard=board.quaternion.clone().invert();
   for(const u of battle.units){ if(u.dead) continue; seen.add(u.id); const m=mark(u); world.pos(u.x,u.y,battle,m.g.position);
     m.cloth.rotation.y=Math.sin(time*3+u.id)*.3; const f=Math.max(0,u.hp/u.max); m.fill.scale.x=f||.001; m.fill.position.x=-(1-f)*.15; m.fill.material.color.setHSL(f*.33,.85,.5);
-    m.bar.quaternion.copy(invBoard).multiply(cam.quaternion); m.ring.visible=selected.has(u.id)||hover===u.id; m.ring.material.color.setHex(selected.has(u.id)?0xffe066:u.side?0xff6655:0xffffff);
+    m.bar.quaternion.copy(invBoard).multiply(cam.quaternion); m.ring.position.y=0; m.ring.visible=selected.has(u.id)||hover===u.id; m.ring.material.color.setHex(selected.has(u.id)?0xffe066:u.side?0xff6655:0xffffff);
     m.ring.material.opacity=selected.has(u.id)?.9:.45; }
   for(const [id,m] of marks) if(!seen.has(id)){ board.remove(m.g); marks.delete(id); selected.delete(id); }
 }
@@ -101,7 +101,7 @@ function drawPanel(){
   // what is selected
   const counts={}; for(const id of selected){ const u=battle.byId(id); if(u) counts[u.kind]=(counts[u.kind]||0)+1; }
   const sel=Object.entries(counts).map(([k,n])=>`${n} ${KINDS[k].label}`).join(', ');
-  g.fillStyle='#bfe3ff'; g.font='30px sans-serif'; g.fillText(battle.over?(battle.over.winner===0?'🏆 VICTORY!':'💀 DEFEAT'):volleyMode?'Point where the arrows should fall':sel?`Selected: ${sel}`:'Tap your soldiers, or drag a box around them',512,140,1000);
+  g.fillStyle='#bfe3ff'; g.font='30px sans-serif'; g.fillText(battle.over?(battle.over.winner===0?'🏆 VICTORY!':'💀 DEFEAT'):volleyMode?'Point where the arrows should fall':sel?`Selected: ${sel}`:['Tap your soldiers, or drag a box around them','Tip: attack from the side or back for far more damage','Tip: archers on a hill shoot farther and harder','Tip: never charge knights into spearmen'][Math.floor(Date.now()/6000)%4],512,140,1000);
   for(const b of buttons()){ g.fillStyle=b.on?'#ffd54a':b.id.startsWith('sel:')||b.id==='all'?'#2d4a66':'#33415a'; if(b.id==='new'&&confirmNew) g.fillStyle='#b5432f'; g.beginPath(); g.roundRect(b.x,b.y,b.w,b.h,14); g.fill();
     g.fillStyle=b.on?'#000':'#fff'; g.font='30px sans-serif'; g.fillText(b.id==='new'&&confirmNew?'Tap again':b.label,b.x+b.w/2,b.y+b.h/2,b.w-14); }
   panel.t.needsUpdate=true;
@@ -116,7 +116,7 @@ function command(id){
   if(id==='hold'){ const on=battle.toggleHold(chosen()); say(on?'Holding ground':'Free to move','',1.5); }
   if(id==='charge'){ const n=battle.charge(chosen()); say(n?'CHARGE!':'Nobody can charge yet',n?'':'Select knights or infantry; it takes time to recover',2); }
   if(id==='volley'){ volleyMode=!volleyMode; if(volleyMode&&!chosen().some(i=>KINDS[battle.byId(i).kind].ranged)){ for(const u of battle.alive(0)) if(KINDS[u.kind].ranged) selected.add(u.id); } }
-  if(id==='start'){ if(!started){ started=true; say('To battle!','Take the flags. Hold more flags than the enemy to drain their army',4); } else paused=!paused; }
+  if(id==='start'){ if(!started){ started=true; say('To battle!','Pin them with spearmen, hit them from behind. Archers love high ground',5); } else paused=!paused; }
   if(id==='speed') speed=speed===1?2:speed===2?3:1;
   if(id==='zoom') setZoom(zoom>1?1:2.6);
   if(id==='level'){ level=(level+1)%3; localStorage.setItem('rts-level',level); battle.level=level; if(!started) newBattle(); }
@@ -187,19 +187,20 @@ function pointed(){
   scene.updateMatrixWorld();
   if(panel.visible){ const h=ray.intersectObject(panel)[0]; if(h) return {uv:h.uv}; }
   const k=board.scale.x; let unit=null,best=1e9;
-  for(const u of battle.alive()){ const giant=KINDS[u.kind].giant, p=board.localToWorld(world.pos(u.x,u.y,battle).setY(giant?(KINDS[u.kind].fly?1.2:.4):.15));
+  for(const u of battle.alive()){ const giant=KINDS[u.kind].giant, p=board.localToWorld(world.pos(u.x,u.y,battle).add(new THREE.Vector3(0,giant?(KINDS[u.kind].fly?1.2:.4):.15,0)));
     const d=ray.ray.distanceToPoint(p), lim=KINDS[u.kind].size*k*(giant?1.4:1.1); if(d<lim&&d<best){ best=d; unit=u; } }
   groundPlane.setFromNormalAndCoplanarPoint(THREE.Object3D.DEFAULT_UP,board.position);
   const p=ray.ray.intersectPlane(groundPlane,new THREE.Vector3()); let x,y;
-  if(p){ board.worldToLocal(p); x=p.x+COLS/2-.5; y=p.z+ROWS/2-.5; if(x<-.5||y<-.5||x>COLS-.5||y>ROWS-.5) x=y=undefined; }
+  if(p){ board.worldToLocal(p); x=p.x+COLS/2-.5; y=p.z+ROWS/2-.5;
+    for(let i=0;i<3;i++){ const h=battle.heightAt(x,y), q=board.localToWorld(new THREE.Vector3(0,h,0)); groundPlane.setFromNormalAndCoplanarPoint(THREE.Object3D.DEFAULT_UP,q); const r=ray.ray.intersectPlane(groundPlane,new THREE.Vector3()); if(!r) break; board.worldToLocal(r); x=r.x+COLS/2-.5; y=r.z+ROWS/2-.5; } if(x<-.5||y<-.5||x>COLS-.5||y>ROWS-.5) x=y=undefined; }
   return {unit,x,y};
 }
 // a box dragged across the table selects everything of yours inside it
 const boxLine=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0,1,2,3].map(()=>new THREE.Vector3())),new THREE.LineBasicMaterial({color:0xffe066})); boxLine.visible=false; board.add(boxLine);
-function showBox(a,b){ const pts=[[a.x,a.y],[b.x,a.y],[b.x,b.y],[a.x,b.y]].map(([x,y])=>world.pos(x,y,battle).setY(.05)); boxLine.geometry.setFromPoints(pts); boxLine.visible=true; }
+function showBox(a,b){ const pts=[[a.x,a.y],[b.x,a.y],[b.x,b.y],[a.x,b.y]].map(([x,y])=>world.pos(x,y,battle).add(new THREE.Vector3(0,.25,0))); boxLine.geometry.setFromPoints(pts); boxLine.visible=true; }
 function boxSelect(a,b){ const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);
   selected.clear(); for(const u of battle.alive(0)) if(u.x>=x0-.3&&u.x<=x1+.3&&u.y>=y0-.3&&u.y<=y1+.3) selected.add(u.id); sound.play('select'); }
-function marker(x,y,color){ const m=new THREE.Mesh(new THREE.RingGeometry(.3,.4,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false})); world.pos(x,y,battle,m.position).y=.04; fx.add(m); markers.push({m,t:0}); }
+function marker(x,y,color){ const m=new THREE.Mesh(new THREE.RingGeometry(.3,.4,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false})); world.pos(x,y,battle,m.position).y+=.04; fx.add(m); markers.push({m,t:0}); }
 const markers=[];
 function click(t){
   if(!t) return;
@@ -248,22 +249,22 @@ const lastSay={};
 function react(e){
   const p=e.x!==undefined?world.pos(e.x,e.y,battle):null;
   if(e.type==='arrow'){ shootArrows(e); sound.play('arrow'); }
-  else if(e.type==='hit'){ if(Math.random()<.35) burst(p.x,.15,p.z,0xd0d6dc,3,1.2,.025,.3,3); }
+  else if(e.type==='hit'){ if(Math.random()<.35) burst(p.x,p.y+.15,p.z,0xd0d6dc,3,1.2,.025,.3,3); }
   else if(e.type==='swing') sound.play('swing');
-  else if(e.type==='impact'){ burst(p.x,.1,p.z,0xb59b73,26,3,.08,.7,6); sound.play(e.braced?'thud':'charge'); if(e.braced) say('The spears held!','Knights charging into spearmen get hurt',2); }
+  else if(e.type==='impact'){ burst(p.x,p.y+.1,p.z,0xb59b73,26,3,.08,.7,6); sound.play(e.braced?'thud':'charge'); if(e.braced) say('The spears held!','Knights charging into spearmen get hurt',2); }
   else if(e.type==='fall') burst(p?.x??0,.05,p?.z??0,0x8a7a5a,0,1,.05,.4);
-  else if(e.type==='fire'){ const a=world.pos(e.x,e.y,battle).setY(1.25), b=world.pos(e.tx,e.ty,battle); for(let i=0;i<26;i++){ const t=i/26; burst(a.x+(b.x-a.x)*t,a.y*(1-t)+.1,a.z+(b.z-a.z)*t,Math.random()<.5?0xff7a1a:0xffd23f,1,.4,.09+t*.08,.5+t*.4,-.5); } burst(b.x,.1,b.z,0xff5a1a,20,2,.1,.8,-1); sound.play('fire'); }
-  else if(e.type==='death'){ burst(p.x,.2,p.z,e.side?0xd0463a:0x3f7fe0,24,2.2,.06,.9,2); sound.play('death');
+  else if(e.type==='fire'){ const a=world.pos(e.x,e.y,battle).add(new THREE.Vector3(0,1.25,0)), b=world.pos(e.tx,e.ty,battle); for(let i=0;i<26;i++){ const t=i/26; burst(a.x+(b.x-a.x)*t,a.y*(1-t)+.1,a.z+(b.z-a.z)*t,Math.random()<.5?0xff7a1a:0xffd23f,1,.4,.09+t*.08,.5+t*.4,-.5); } burst(b.x,b.y+.1,b.z,0xff5a1a,20,2,.1,.8,-1); sound.play('fire'); }
+  else if(e.type==='death'){ burst(p.x,p.y+.2,p.z,e.side?0xd0463a:0x3f7fe0,24,2.2,.06,.9,2); sound.play('death');
     if(e.side===0) say('Regiment lost',`${KINDS[e.kind].label} have fallen`,2); }
   else if(e.type==='capture'){ const f=battle.flags[e.flag]; const q=world.pos(f.x,f.y,battle); burst(q.x,1.4,q.z,e.side?0xd0463a:0xffe066,40,2.5,.07,1.2,1.5);
     sound.play(e.side?'lost':'capture'); say(e.side?`The enemy took flag ${'ABC'[e.flag]}`:`Flag ${'ABC'[e.flag]} is ours!`,e.side?'Win it back before your army drains away':'Hold more flags than the enemy to drain their army',2.5); }
   else if(e.type==='reinforce'){ sound.play('reinforce'); if(e.side===0) say('Reinforcements!','Fresh regiments have arrived at your camp',2.5); }
-  else if(e.type==='thunk'&&e.tree) burst(p.x,.4,p.z,0x4f9a3a,4,1,.04,.4);
+  else if(e.type==='thunk'&&e.tree) burst(p.x,p.y+.4,p.z,0x4f9a3a,4,1,.04,.4);
   else if(e.type==='victory'){ say('VICTORY!','The field is yours. Press New battle to play again',10); sound.play('victory'); }
   else if(e.type==='defeat'){ say('DEFEAT','Your army is spent. Press New battle to try again',10); sound.play('defeat'); }
 }
 let dragonSeen=new Set();
-function dust(dt){ for(const u of battle.units){ if(u.dead||u.state!=='walk'||KINDS[u.kind].fly) continue; if(Math.random()<dt*(KINDS[u.kind].cavalry?9:4)){ const p=world.pos(u.x,u.y,battle), h=u.heading; burst(p.x-Math.sin(h)*.4+(Math.random()-.5)*.5,.02,p.z-Math.cos(h)*.4+(Math.random()-.5)*.5,0xcbb994,1,.25,.12,.9,-.15); } }
+function dust(dt){ for(const u of battle.units){ if(u.dead||u.state!=='walk'||KINDS[u.kind].fly) continue; if(Math.random()<dt*(KINDS[u.kind].cavalry?9:4)){ const p=world.pos(u.x,u.y,battle), h=u.heading; burst(p.x-Math.sin(h)*.4+(Math.random()-.5)*.5,p.y+.02,p.z-Math.cos(h)*.4+(Math.random()-.5)*.5,0xcbb994,1,.25,.12,.9,-.15); } }
   for(const u of battle.units) if(u.kind==='dragon'&&!dragonSeen.has(u.id)&&!u.dead){ dragonSeen.add(u.id); say('A DRAGON!','Only archers can bring it down',3.5); sound.play('charge'); } }
 
 // ---------------- the game ----------------
